@@ -3,23 +3,30 @@
 {% block title %}Volunteer Dashboard — {{ site_settings.event_name }}{% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
     <!-- Volunteer Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <span class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Volunteer Portal</span>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Hello, {{ user.name }}</h1>
-            <p class="text-sm text-slate-500">{{ user.email }}{% if user.section %} &middot; {{ user.section }}{% endif %}{% if user.department %} &middot; {{ 'Place:' if user.section == 'Supporters' else 'Batch:' }} {{ user.department }}{% endif %}</p>
+            <p class="text-sm text-slate-500">
+                {{ user.email }}{% if user.section %} &middot; {{ user.section }}{% endif %}{% if user.department %} &middot; {{ 'Place:' if user.section == 'Supporters' else 'Batch:' }} {{ user.department }}{% endif %}
+            </p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
-            <button type="button" onclick="openModal('bulkAddUserModal')"
-                class="px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition shadow-sm">
-                + Bulk Add Orders
+            <button type="button" onclick="openModal('addUserOrderModal')"
+                class="px-5 py-2.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold transition shadow-sm">
+                + Add Order
             </button>
-            <a href="{{ url_for('index') }}" class="px-4 py-2 rounded-full border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                Public Tracker
+            <button type="button" onclick="openModal('bulkAddUserModal')"
+                class="px-4 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition shadow-sm">
+                + Bulk Add
+            </button>
+            <a href="{{ url_for('user_orders_export_excel', q=q, payment_status=payment_filter) }}"
+               class="px-4 py-2.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm font-semibold hover:bg-emerald-100 transition">
+                Export Excel
             </a>
-            <a href="{{ url_for('user_logout') }}" class="px-4 py-2 rounded-full bg-rose-50 text-rose-700 text-sm font-semibold hover:bg-rose-100">
+            <a href="{{ url_for('user_logout') }}" class="px-4 py-2.5 rounded-full bg-rose-50 text-rose-700 text-sm font-semibold hover:bg-rose-100">
                 Logout
             </a>
         </div>
@@ -49,198 +56,207 @@
         </div>
     </div>
 
-    <!-- Main Grid: Add Order Form + My Orders Table -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <!-- Add Order Form -->
-        <section class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <div class="flex items-center justify-between">
-                <h2 class="text-lg font-bold text-slate-900">Add Biriyani Order</h2>
-                <button type="button" onclick="openModal('bulkAddUserModal')" class="text-xs font-semibold text-emerald-700 hover:underline">
-                    Bulk Add &rarr;
-                </button>
+    <!-- Full-Width My Orders Dashboard -->
+    <section class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-5 sm:p-6 border-b border-slate-100 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">My Submitted Orders</h2>
+                    <p class="text-xs text-slate-500">Search, filter, or tick checkboxes to mark Paid / Unpaid or delete orders.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a href="{{ url_for('user_dashboard', payment_status='Pending' if payment_filter != 'Pending' else '') }}"
+                       class="px-3.5 py-1.5 rounded-full text-xs font-semibold border transition
+                       {% if payment_filter == 'Pending' %} bg-amber-100 border-amber-300 text-amber-800
+                       {% else %} bg-white border-slate-200 text-slate-600 hover:bg-amber-50 {% endif %}">
+                        {{ 'Showing Pending Only' if payment_filter == 'Pending' else 'Pending Cash Only' }}
+                    </a>
+                </div>
             </div>
-            <p class="text-xs text-slate-500 mt-0.5 mb-5">Amount is calculated automatically at ₹{{ "%.0f"|format(settings.packet_price) }}/packet.</p>
 
-            <form action="{{ url_for('user_add_order') }}" method="POST" class="space-y-3.5">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Name *</label>
-                    <input type="text" name="customer_name" required placeholder="e.g., Anandhu S."
-                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            <!-- Prominent Search Bar -->
+            <form method="GET" action="{{ url_for('user_dashboard') }}" class="flex flex-wrap items-center gap-2.5">
+                <div class="relative flex-1 min-w-[220px]">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    <input type="text" name="q" value="{{ q }}" placeholder="Search customer name, phone, or place..."
+                        class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Phone Number *</label>
-                        <input type="text" name="phone" required placeholder="98470..."
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Packets (Qty) *</label>
-                        <input type="number" name="quantity" id="add_qty" min="1" value="1" required oninput="updateAddEstimate()"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                    </div>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Place / Delivery Address *</label>
-                    <input type="text" name="place" required placeholder="e.g., Boys Hostel Block A"
-                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Status</label>
-                        <select name="payment_status" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                            <option value="Pending">Pending</option>
-                            <option value="Paid">Paid</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Method</label>
-                        <select name="payment_method" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                            <option value="Cash">Cash</option>
-                            <option value="UPI">UPI</option>
-                        </select>
-                    </div>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Notes (Optional)</label>
-                    <input type="text" name="notes" placeholder="Spice level, pickup time, etc."
-                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                </div>
-
-                <div class="bg-slate-50 rounded-xl px-4 py-2.5 flex items-center justify-between text-sm">
-                    <span class="text-slate-500 font-medium">Calculated Total</span>
-                    <span class="font-extrabold text-emerald-700" id="add_total_preview">₹{{ "%.0f"|format(settings.packet_price) }}</span>
-                </div>
-
-                <button type="submit"
-                    class="w-full py-3 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition shadow-sm">
-                    + Submit Order
+                <select name="payment_status" onchange="this.form.submit()"
+                    class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                    <option value="">All Payments</option>
+                    <option value="Paid" {% if payment_filter == 'Paid' %}selected{% endif %}>Paid</option>
+                    <option value="Pending" {% if payment_filter == 'Pending' %}selected{% endif %}>Pending</option>
+                </select>
+                <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-semibold hover:bg-slate-800">
+                    Search
                 </button>
+                {% if q or payment_filter %}
+                <a href="{{ url_for('user_dashboard') }}" class="px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100">Reset</a>
+                {% endif %}
             </form>
-        </section>
+        </div>
 
-        <!-- My Orders Dashboard -->
-        <section class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="p-5 border-b border-slate-100 space-y-3">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h2 class="text-lg font-bold text-slate-900">My Submitted Orders</h2>
-                        <p class="text-xs text-slate-500">Tick checkboxes to mark pending orders as Paid (Cash / UPI) in bulk.</p>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <a href="{{ url_for('user_dashboard', payment_status='Pending' if payment_filter != 'Pending' else '') }}"
-                           class="px-3 py-1.5 rounded-full text-xs font-semibold border transition
-                           {% if payment_filter == 'Pending' %} bg-amber-100 border-amber-300 text-amber-800
-                           {% else %} bg-white border-slate-200 text-slate-600 hover:bg-amber-50 {% endif %}">
-                            {{ 'Showing Pending Only' if payment_filter == 'Pending' else 'Pending Cash Only' }}
-                        </a>
-                    </div>
-                </div>
+        <!-- Bulk Payment / Delete Form -->
+        <form id="userBulkPaymentForm" action="{{ url_for('user_bulk_payment') }}" method="POST">
+            <input type="hidden" name="bulk_action" id="user_bulk_action" value="mark_paid_cash">
 
-                <form method="GET" action="{{ url_for('user_dashboard') }}" class="flex flex-wrap items-center gap-2">
-                    <input type="text" name="q" value="{{ q }}" placeholder="Search customer, phone, place..."
-                        class="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                    <select name="payment_status" onchange="this.form.submit()"
-                        class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                        <option value="">All Payments</option>
-                        <option value="Paid" {% if payment_filter == 'Paid' %}selected{% endif %}>Paid</option>
-                        <option value="Pending" {% if payment_filter == 'Pending' %}selected{% endif %}>Pending</option>
-                    </select>
-                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">
-                        Filter
+            <div id="userBulkBar" class="hidden bg-emerald-50 border-b border-emerald-200 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-emerald-900"><span id="userSelectedCount">0</span> order(s) selected</span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="submitUserBulkPayment('mark_paid_cash')"
+                        class="px-3 py-1.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition shadow-xs">
+                        &check; Paid (Cash)
                     </button>
-                </form>
+                    <button type="button" onclick="submitUserBulkPayment('mark_paid_upi')"
+                        class="px-3 py-1.5 rounded-full bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold transition shadow-xs">
+                        &check; Paid (UPI)
+                    </button>
+                    <button type="button" onclick="submitUserBulkPayment('mark_pending')"
+                        class="px-3 py-1.5 rounded-full bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-semibold transition">
+                        Mark Pending
+                    </button>
+                    <button type="button" onclick="if(confirm('Delete selected order(s)?')) submitUserBulkPayment('delete')"
+                        class="px-3 py-1.5 rounded-full bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold transition">
+                        Delete
+                    </button>
+                </div>
             </div>
 
-            <!-- Bulk Payment Update Form -->
-            <form id="userBulkPaymentForm" action="{{ url_for('user_bulk_payment') }}" method="POST">
-                <input type="hidden" name="bulk_action" id="user_bulk_action" value="mark_paid_cash">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="px-4 py-3 w-10">
+                                <input type="checkbox" id="userSelectAll" onchange="toggleAllUserOrders(this)" class="w-4 h-4 accent-emerald-700 rounded cursor-pointer">
+                            </th>
+                            <th class="px-4 py-3">Customer</th>
+                            <th class="px-4 py-3">Place</th>
+                            <th class="px-4 py-3">Qty</th>
+                            <th class="px-4 py-3">Amount</th>
+                            <th class="px-4 py-3">Payment</th>
+                            <th class="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        {% for o in orders %}
+                        <tr class="hover:bg-slate-50/70 {% if o.payment_status == 'Pending' %}bg-amber-50/20{% endif %}">
+                            <td class="px-4 py-3.5">
+                                <input type="checkbox" name="order_ids[]" value="{{ o.id }}" onchange="updateUserBulkBar()"
+                                    class="user-order-cb w-4 h-4 accent-emerald-700 rounded cursor-pointer">
+                            </td>
+                            <td class="px-4 py-3.5">
+                                <p class="font-semibold text-slate-900">{{ o.customer_name }}</p>
+                                <p class="text-xs text-slate-500">{{ o.phone }}</p>
+                            </td>
+                            <td class="px-4 py-3.5 text-xs text-slate-600">{{ o.place }}</td>
+                            <td class="px-4 py-3.5 font-bold text-slate-900">{{ o.quantity }}</td>
+                            <td class="px-4 py-3.5 font-semibold text-slate-900">₹{{ "{:,.0f}".format(o.total_amount) }}</td>
+                            <td class="px-4 py-3.5">
+                                <button type="submit" formaction="{{ url_for('user_toggle_payment', order_id=o.id) }}" formmethod="POST"
+                                    title="Click to toggle Paid/Pending"
+                                    class="px-2.5 py-1 rounded-full text-xs font-semibold transition
+                                    {% if o.payment_status == 'Paid' %} bg-emerald-50 text-emerald-700 hover:bg-emerald-100
+                                    {% else %} bg-amber-100 text-amber-800 hover:bg-amber-200 {% endif %}">
+                                    {{ o.payment_status }} &middot; {{ o.payment_method }}
+                                </button>
+                            </td>
+                            <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1">
+                                <button type="submit" formaction="{{ url_for('user_delete_order', order_id=o.id) }}" formmethod="POST"
+                                    onclick="return confirm('Delete order #{{ o.id }}?');"
+                                    class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold">
+                                    Del
+                                </button>
+                                <button type="button"
+                                    onclick='openEditUserOrder({{ o.id }}, {{ o.customer_name|tojson }}, {{ o.phone|tojson }}, {{ o.quantity }}, {{ o.place|tojson }}, {{ o.payment_status|tojson }}, {{ o.payment_method|tojson }}, {{ (o.notes or "")|tojson }})'
+                                    class="px-3 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                                    Edit
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="7" class="px-4 py-12 text-center text-sm text-slate-500">
+                                No orders found. Click <strong>+ Add Order</strong> above to add your first Biriyani order!
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </form>
+    </section>
+</div>
 
-                <!-- Bulk Action Bar (visible when >= 1 checkbox ticked) -->
-                <div id="userBulkBar" class="hidden bg-emerald-50 border-b border-emerald-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-emerald-900"><span id="userSelectedCount">0</span> order(s) selected</span>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" onclick="submitUserBulkPayment('mark_paid_cash')"
-                            class="px-3 py-1.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition shadow-xs">
-                            &check; Paid (Cash)
-                        </button>
-                        <button type="button" onclick="submitUserBulkPayment('mark_paid_upi')"
-                            class="px-3 py-1.5 rounded-full bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold transition shadow-xs">
-                            &check; Paid (UPI)
-                        </button>
-                        <button type="button" onclick="submitUserBulkPayment('mark_pending')"
-                            class="px-3 py-1.5 rounded-full bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-semibold transition">
-                            Mark Pending
-                        </button>
-                        <button type="button" onclick="if(confirm('Delete selected order(s)?')) submitUserBulkPayment('delete')"
-                            class="px-3 py-1.5 rounded-full bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold transition">
-                            Delete
-                        </button>
-                    </div>
-                </div>
+<!-- Popup Modal: Add Single Order -->
+<div id="addUserOrderModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Take New Biriyani Order</h3>
+                <p class="text-xs text-slate-500">Calculated automatically at ₹{{ "%.0f"|format(settings.packet_price) }} per packet.</p>
+            </div>
+            <button type="button" onclick="closeModal('addUserOrderModal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:text-slate-900 flex items-center justify-center text-lg">&times;</button>
+        </div>
 
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                                <th class="px-4 py-3 w-10">
-                                    <input type="checkbox" id="userSelectAll" onchange="toggleAllUserOrders(this)" class="w-4 h-4 accent-emerald-700 rounded cursor-pointer">
-                                </th>
-                                <th class="px-4 py-3">Customer</th>
-                                <th class="px-4 py-3">Place</th>
-                                <th class="px-4 py-3">Qty</th>
-                                <th class="px-4 py-3">Amount</th>
-                                <th class="px-4 py-3">Payment</th>
-                                <th class="px-4 py-3 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 text-sm">
-                            {% for o in orders %}
-                            <tr class="hover:bg-slate-50/70 {% if o.payment_status == 'Pending' %}bg-amber-50/20{% endif %}">
-                                <td class="px-4 py-3.5">
-                                    <input type="checkbox" name="order_ids[]" value="{{ o.id }}" onchange="updateUserBulkBar()"
-                                        class="user-order-cb w-4 h-4 accent-emerald-700 rounded cursor-pointer">
-                                </td>
-                                <td class="px-4 py-3.5">
-                                    <p class="font-semibold text-slate-900">{{ o.customer_name }}</p>
-                                    <p class="text-xs text-slate-500">{{ o.phone }}</p>
-                                </td>
-                                <td class="px-4 py-3.5 text-xs text-slate-600">{{ o.place }}</td>
-                                <td class="px-4 py-3.5 font-bold text-slate-900">{{ o.quantity }}</td>
-                                <td class="px-4 py-3.5 font-semibold text-slate-900">₹{{ "{:,.0f}".format(o.total_amount) }}</td>
-                                <td class="px-4 py-3.5">
-                                    <button type="submit" formaction="{{ url_for('user_toggle_payment', order_id=o.id) }}" formmethod="POST"
-                                        title="Click to toggle Paid/Pending"
-                                        class="px-2.5 py-1 rounded-full text-xs font-semibold transition
-                                        {% if o.payment_status == 'Paid' %} bg-emerald-50 text-emerald-700 hover:bg-emerald-100
-                                        {% else %} bg-amber-100 text-amber-800 hover:bg-amber-200 {% endif %}">
-                                        {{ o.payment_status }} &middot; {{ o.payment_method }}
-                                    </button>
-                                </td>
-                                <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1">
-                                    <button type="submit" formaction="{{ url_for('user_delete_order', order_id=o.id) }}" formmethod="POST"
-                                        onclick="return confirm('Delete order #{{ o.id }}?');"
-                                        class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold">
-                                        Del
-                                    </button>
-                                    <button type="button"
-                                        onclick='openEditUserOrder({{ o.id }}, {{ o.customer_name|tojson }}, {{ o.phone|tojson }}, {{ o.quantity }}, {{ o.place|tojson }}, {{ o.payment_status|tojson }}, {{ o.payment_method|tojson }}, {{ (o.notes or "")|tojson }})'
-                                        class="px-3 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                                        Edit
-                                    </button>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="7" class="px-4 py-10 text-center text-sm text-slate-500">
-                                    No orders found. Use the form on the left or click <strong>+ Bulk Add Orders</strong>!
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+        <form action="{{ url_for('user_add_order') }}" method="POST" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Name *</label>
+                <input type="text" name="customer_name" required placeholder="e.g., Anandhu S."
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone Number *</label>
+                    <input type="text" name="phone" required placeholder="98470..."
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
-            </form>
-        </section>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Packets (Qty) *</label>
+                    <input type="number" name="quantity" id="add_qty" min="1" value="1" required oninput="updateAddEstimate()"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Place / Delivery Address *</label>
+                <input type="text" name="place" required placeholder="e.g., Boys Hostel Block A"
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Status</label>
+                    <select name="payment_status" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        <option value="Pending">Pending (Unpaid)</option>
+                        <option value="Paid">Paid</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Method</label>
+                    <select name="payment_method" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        <option value="Cash">Cash</option>
+                        <option value="UPI">UPI</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Notes (Optional)</label>
+                <input type="text" name="notes" placeholder="Spice level, pickup time, etc."
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            </div>
+
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center justify-between text-sm">
+                <span class="text-emerald-800 font-semibold">Calculated Total</span>
+                <span class="text-lg font-extrabold text-emerald-700" id="add_total_preview">₹{{ "%.0f"|format(settings.packet_price) }}</span>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" onclick="closeModal('addUserOrderModal')" class="px-4 py-2.5 rounded-full border border-slate-200 text-sm font-semibold text-slate-700">Cancel</button>
+                <button type="submit" class="px-6 py-2.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold shadow-sm">
+                    Save Order
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 

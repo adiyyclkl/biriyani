@@ -291,6 +291,7 @@ def public_donate():
 def user_login():
     if session.get("user_id"):
         return redirect(url_for("user_dashboard"))
+
     pending_email = session.get("otp_email")
     is_new_user = session.get("otp_is_new_user", False)
     return render_template(
@@ -391,6 +392,7 @@ def user_verify_otp():
     return redirect(url_for("user_dashboard"))
 
 
+
 @app.route("/user/reset-otp", methods=["POST"])
 def user_reset_otp():
     session.pop("otp_email", None)
@@ -427,6 +429,7 @@ def user_password_login():
     session["user_email"] = user["email"]
     flash(f"Welcome back, {user['name']}!", "success")
     return redirect(url_for("user_dashboard"))
+
 
 
 @app.route("/user/register", methods=["POST"])
@@ -516,6 +519,7 @@ def user_add_order():
         flash("Please fill in Customer Name, Phone, Place, and a valid Quantity (> 0).", "error")
         return redirect(url_for("user_dashboard"))
 
+
     if payment_status not in ("Paid", "Pending"):
         payment_status = "Pending"
     if payment_method not in ("Cash", "UPI"):
@@ -549,6 +553,7 @@ def user_add_order():
     return redirect(url_for("user_dashboard"))
 
 
+
 @app.route("/user/orders/<int:order_id>/edit", methods=["POST"])
 @volunteer_required
 def user_edit_order(order_id):
@@ -568,6 +573,7 @@ def user_edit_order(order_id):
         flash("Invalid order details provided.", "error")
         return redirect(url_for("user_dashboard"))
 
+
     conn = get_db()
     order = conn.execute(
         "SELECT * FROM orders WHERE id = ? AND volunteer_id = ?",
@@ -577,6 +583,7 @@ def user_edit_order(order_id):
         conn.close()
         flash("Order not found or you do not have permission to edit it.", "error")
         return redirect(url_for("user_dashboard"))
+
 
     settings = get_settings(conn)
     total_amount = quantity * float(settings["packet_price"])
@@ -607,6 +614,7 @@ def user_edit_order(order_id):
     return redirect(url_for("user_dashboard"))
 
 
+
 @app.route("/user/orders/<int:order_id>/toggle-payment", methods=["POST"])
 @volunteer_required
 def user_toggle_payment(order_id):
@@ -620,12 +628,14 @@ def user_toggle_payment(order_id):
         flash("Order not found.", "error")
         return redirect(url_for("user_dashboard"))
 
+
     new_status = "Paid" if order["payment_status"] == "Pending" else "Pending"
     conn.execute("UPDATE orders SET payment_status = ? WHERE id = ?", (new_status, order_id))
     conn.commit()
     conn.close()
     flash(f"Order #{order_id} marked as {new_status}.", "success")
     return redirect(url_for("user_dashboard"))
+
 
 
 @app.route("/user/orders/bulk-add", methods=["POST"])
@@ -699,6 +709,7 @@ def user_bulk_add_orders():
     return redirect(url_for("user_dashboard"))
 
 
+
 @app.route("/user/orders/bulk-payment", methods=["POST"])
 @volunteer_required
 def user_bulk_payment():
@@ -715,6 +726,7 @@ def user_bulk_payment():
     if not valid_ids:
         flash("Please tick at least one order to update.", "warning")
         return redirect(url_for("user_dashboard"))
+
 
     placeholders = ",".join(["?"] * len(valid_ids))
     conn = get_db()
@@ -750,6 +762,7 @@ def user_bulk_payment():
     return redirect(url_for("user_dashboard"))
 
 
+
 @app.route("/user/orders/<int:order_id>/delete", methods=["POST"])
 @volunteer_required
 def user_delete_order(order_id):
@@ -765,6 +778,36 @@ def user_delete_order(order_id):
     else:
         flash("Order not found or you do not have permission to delete it.", "error")
     return redirect(url_for("user_dashboard"))
+
+
+@app.route("/user/orders/export-excel")
+@volunteer_required
+def user_orders_export_excel():
+    user_id = session["user_id"]
+    q = (request.args.get("q") or "").strip()
+    payment_filter = (request.args.get("payment_status") or "").strip()
+
+    conn = get_db()
+    query = "SELECT * FROM orders WHERE volunteer_id = ?"
+    params = [user_id]
+    if q:
+        query += " AND (customer_name LIKE ? OR phone LIKE ? OR place LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q])
+    if payment_filter in ("Paid", "Pending"):
+        query += " AND payment_status = ?"
+        params.append(payment_filter)
+    query += " ORDER BY id DESC"
+    orders = conn.execute(query, params).fetchall()
+    conn.close()
+
+    headers = ["Order ID", "Customer Name", "Phone", "Packets", "Total Amount (INR)", "Place", "Payment Status", "Payment Method", "Delivery Status", "Notes", "Created At"]
+    rows = [
+        [o["id"], o["customer_name"], o["phone"], o["quantity"], float(o["total_amount"]), o["place"], o["payment_status"], o["payment_method"], o["delivery_status"], o["notes"] or "", str(o["created_at"])]
+        for o in orders
+    ]
+    filename = f"my_orders_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return build_sample_excel(headers, rows, filename, sheet_name="My Orders")
 
 
 # ---------------------------------------------------------------------------
@@ -1300,6 +1343,23 @@ def admin_export_orders():
     )
 
 
+@app.route("/admin/orders/export-excel")
+@admin_required
+def admin_orders_export_excel():
+    conn = get_db()
+    query, params, _ = _build_orders_query(request.args)
+    orders = conn.execute(query, params).fetchall()
+    conn.close()
+
+    headers = ["Order ID", "Customer Name", "Phone", "Packets", "Total Amount (INR)", "Place", "Payment Status", "Payment Method", "Delivery Status", "Volunteer", "Section", "Notes", "Created At"]
+    rows = [
+        [o["id"], o["customer_name"], o["phone"], o["quantity"], float(o["total_amount"]), o["place"], o["payment_status"], o["payment_method"], o["delivery_status"], o["volunteer_name"], o["volunteer_section"], o["notes"] or "", str(o["created_at"])]
+        for o in orders
+    ]
+    filename = f"biriyani_orders_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return build_sample_excel(headers, rows, filename, sheet_name="Orders")
+
+
 @app.route("/admin/orders/sample-excel")
 @admin_required
 def admin_orders_sample_excel():
@@ -1364,10 +1424,16 @@ def admin_orders_import_excel():
 @app.route("/admin/expenses")
 @admin_required
 def admin_expenses():
+    q = (request.args.get("q") or "").strip()
     conn = get_db()
-    expenses = conn.execute(
-        "SELECT * FROM expenses ORDER BY expense_date DESC, id DESC"
-    ).fetchall()
+    query = "SELECT * FROM expenses"
+    params = []
+    if q:
+        query += " WHERE title LIKE ? OR category LIKE ? OR notes LIKE ?"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q])
+    query += " ORDER BY expense_date DESC, id DESC"
+    expenses = conn.execute(query, params).fetchall()
     total_expenses = sum(float(e["amount"]) for e in expenses)
 
     category_rows = conn.execute(
@@ -1382,7 +1448,29 @@ def admin_expenses():
         total_expenses=total_expenses,
         category_rows=category_rows,
         today_str=datetime.now().strftime("%Y-%m-%d"),
+        q=q,
     )
+
+
+@app.route("/admin/expenses/export-excel")
+@admin_required
+def admin_expenses_export_excel():
+    q = (request.args.get("q") or "").strip()
+    conn = get_db()
+    query = "SELECT * FROM expenses"
+    params = []
+    if q:
+        query += " WHERE title LIKE ? OR category LIKE ? OR notes LIKE ?"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q])
+    query += " ORDER BY expense_date DESC, id DESC"
+    expenses = conn.execute(query, params).fetchall()
+    conn.close()
+
+    headers = ["ID", "Title", "Category", "Amount (INR)", "Date", "Notes"]
+    rows = [[e["id"], e["title"], e["category"], float(e["amount"]), e["expense_date"], e["notes"] or ""] for e in expenses]
+    filename = f"expenses_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return build_sample_excel(headers, rows, filename, sheet_name="Expenses")
 
 
 @app.route("/admin/expenses/add", methods=["POST"])
@@ -1555,12 +1643,17 @@ def admin_expenses_import_excel():
 @admin_required
 def admin_donations():
     section_filter = (request.args.get("section") or "").strip()
+    q = (request.args.get("q") or "").strip()
     conn = get_db()
     query = "SELECT * FROM donations WHERE status = 'Approved'"
     params = []
     if section_filter in DONATION_SECTIONS:
         query += " AND donor_section = ?"
         params.append(section_filter)
+    if q:
+        query += " AND (item_name LIKE ? OR donor_name LIKE ? OR notes LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q])
     query += " ORDER BY donation_type ASC, id DESC"
     donations = conn.execute(query, params).fetchall()
     pending_donations = conn.execute(
@@ -1583,7 +1676,36 @@ def admin_donations():
         total_cash=total_cash,
         section_filter=section_filter,
         donation_sections=DONATION_SECTIONS,
+        q=q,
     )
+
+
+@app.route("/admin/donations/export-excel")
+@admin_required
+def admin_donations_export_excel():
+    section_filter = (request.args.get("section") or "").strip()
+    q = (request.args.get("q") or "").strip()
+    conn = get_db()
+    query = "SELECT * FROM donations WHERE status = 'Approved'"
+    params = []
+    if section_filter in DONATION_SECTIONS:
+        query += " AND donor_section = ?"
+        params.append(section_filter)
+    if q:
+        query += " AND (item_name LIKE ? OR donor_name LIKE ? OR notes LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q])
+    query += " ORDER BY donation_type ASC, id DESC"
+    donations = conn.execute(query, params).fetchall()
+    conn.close()
+
+    headers = ["ID", "Type", "Item Name", "Quantity", "Unit", "Donor Name", "Section", "Payment Status", "Payment Mode", "Notes"]
+    rows = [
+        [d["id"], d["donation_type"], d["item_name"], float(d["quantity"]), d["unit"], d["donor_name"], d["donor_section"] or "Public", d["payment_status"] or "Unpaid", d["payment_method"] or "Cash", d["notes"] or ""]
+        for d in donations
+    ]
+    filename = f"donations_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return build_sample_excel(headers, rows, filename, sheet_name="Donations")
 
 
 @app.route("/admin/donations/<int:donation_id>/approve", methods=["POST"])
@@ -1929,6 +2051,7 @@ def admin_donations_import_excel():
 @admin_required
 def admin_volunteers():
     section_filter = (request.args.get("section") or "").strip()
+    q = (request.args.get("q") or "").strip()
     conn = get_db()
     query = """
         SELECT u.*,
@@ -1937,11 +2060,16 @@ def admin_volunteers():
                COALESCE(SUM(o.total_amount), 0) AS total_amount
         FROM users u
         LEFT JOIN orders o ON u.id = o.volunteer_id
+        WHERE 1=1
     """
     params = []
     if section_filter in VOLUNTEER_SECTIONS:
-        query += " WHERE u.section = ?"
+        query += " AND u.section = ?"
         params.append(section_filter)
+    if q:
+        query += " AND (u.name LIKE ? OR u.username LIKE ? OR u.department LIKE ? OR u.phone LIKE ? OR u.email LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q, like_q, like_q])
     query += """
         GROUP BY u.id
         ORDER BY total_packets DESC, u.created_at DESC
@@ -1955,7 +2083,44 @@ def admin_volunteers():
         volunteers=volunteers,
         section_filter=section_filter,
         volunteer_sections=VOLUNTEER_SECTIONS,
+        q=q,
     )
+
+
+@app.route("/admin/volunteers/export-excel")
+@admin_required
+def admin_volunteers_export_excel():
+    section_filter = (request.args.get("section") or "").strip()
+    q = (request.args.get("q") or "").strip()
+    conn = get_db()
+    query = """
+        SELECT u.*,
+               COUNT(o.id) AS order_count,
+               COALESCE(SUM(o.quantity), 0) AS total_packets,
+               COALESCE(SUM(o.total_amount), 0) AS total_amount
+        FROM users u
+        LEFT JOIN orders o ON u.id = o.volunteer_id
+        WHERE 1=1
+    """
+    params = []
+    if section_filter in VOLUNTEER_SECTIONS:
+        query += " AND u.section = ?"
+        params.append(section_filter)
+    if q:
+        query += " AND (u.name LIKE ? OR u.username LIKE ? OR u.department LIKE ? OR u.phone LIKE ? OR u.email LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q, like_q, like_q])
+    query += " GROUP BY u.id ORDER BY total_packets DESC, u.created_at DESC"
+    volunteers = conn.execute(query, params).fetchall()
+    conn.close()
+
+    headers = ["ID", "Name", "Username", "Section", "Batch or Place", "Phone", "Email", "Orders", "Packets", "Total Amount (INR)", "Status"]
+    rows = [
+        [v["id"], v["name"], v["username"] or "", v["section"] or "Students", v["department"] or "", v["phone"] or "", v["email"], v["order_count"], v["total_packets"], float(v["total_amount"]), "Active" if v["is_active"] else "Blocked"]
+        for v in volunteers
+    ]
+    filename = f"volunteers_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return build_sample_excel(headers, rows, filename, sheet_name="Volunteers")
 
 
 @app.route("/admin/volunteers/add", methods=["POST"])

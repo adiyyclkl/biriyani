@@ -10,6 +10,10 @@
             <p class="text-xs text-slate-500 mt-0.5">Manage preset donation items, in-kind ingredients, and cash contributions.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{{ url_for('admin_donations_export_excel', section=section_filter, q=q) }}"
+               class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
+                Export Excel
+            </a>
             <button type="button" onclick="openModal('presetItemsModal')"
                 class="px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition">
                 Manage Preset Items ({{ preset_items|length }})
@@ -45,20 +49,31 @@
         </div>
     </div>
 
-    <!-- Section Filter Bar (Students, Madad, Supporters, Public) -->
-    <div class="flex flex-wrap items-center gap-2">
-        <a href="{{ url_for('admin_donations') }}"
-           class="px-3.5 py-1.5 rounded-full text-xs font-semibold border transition
-           {% if not section_filter %} bg-slate-900 text-white border-slate-900 {% else %} bg-white text-slate-600 border-slate-200 hover:bg-slate-50 {% endif %}">
-            All Sections
-        </a>
-        {% for sec in donation_sections %}
-        <a href="{{ url_for('admin_donations', section=sec) }}"
-           class="px-3.5 py-1.5 rounded-full text-xs font-semibold border transition
-           {% if section_filter == sec %} bg-emerald-700 text-white border-emerald-700 {% else %} bg-white text-slate-600 border-slate-200 hover:bg-slate-50 {% endif %}">
-            {{ sec }}
-        </a>
-        {% endfor %}
+    <!-- Section Filter & Search Bar -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ url_for('admin_donations', q=q) }}"
+               class="px-3.5 py-1.5 rounded-full text-xs font-semibold border transition
+               {% if not section_filter %} bg-slate-900 text-white border-slate-900 {% else %} bg-white text-slate-600 border-slate-200 hover:bg-slate-50 {% endif %}">
+                All Sections
+            </a>
+            {% for sec in donation_sections %}
+            <a href="{{ url_for('admin_donations', section=sec, q=q) }}"
+               class="px-3.5 py-1.5 rounded-full text-xs font-semibold border transition
+               {% if section_filter == sec %} bg-emerald-700 text-white border-emerald-700 {% else %} bg-white text-slate-600 border-slate-200 hover:bg-slate-50 {% endif %}">
+                {{ sec }}
+            </a>
+            {% endfor %}
+        </div>
+        <form method="GET" action="{{ url_for('admin_donations') }}" class="flex items-center gap-2">
+            <input type="hidden" name="section" value="{{ section_filter }}">
+            <input type="text" name="q" value="{{ q }}" placeholder="Search item, donor, notes..."
+                class="w-56 sm:w-64 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-700">
+            <button type="submit" class="px-3.5 py-2 rounded-xl forest-gradient text-white text-xs font-semibold">Search</button>
+            {% if q %}
+            <a href="{{ url_for('admin_donations', section=section_filter) }}" class="px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100">Reset</a>
+            {% endif %}
+        </form>
     </div>
 
     <!-- Pending Donation Requests (from Public "Donate This" button) -->

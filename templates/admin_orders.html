@@ -11,6 +11,10 @@
             <p class="text-xs text-slate-500 mt-0.5">Manage all Biriyani orders, bulk-add rows, or tick pending orders to mark them Paid.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{{ url_for('admin_orders_export_excel', **filters) }}"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition">
+                Export Excel
+            </a>
             <a href="{{ url_for('admin_export_orders', **filters) }}"
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

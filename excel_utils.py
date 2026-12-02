@@ -6,11 +6,11 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 
 
-def build_sample_excel(headers: list[str], sample_rows: list[list], filename: str) -> Response:
-    """Generate a formatted .xlsx sample template and return it as a Flask Response."""
+def build_sample_excel(headers: list[str], sample_rows: list[list], filename: str, sheet_name: str = "Data") -> Response:
+    """Generate a formatted .xlsx file (sample or export) and return it as a Flask Response."""
     wb = Workbook()
     ws = wb.active
-    ws.title = "Sample Data"
+    ws.title = sheet_name
 
     ws.append(headers)
     header_fill = PatternFill(start_color="15803D", end_color="15803D", fill_type="solid")
