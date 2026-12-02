@@ -284,6 +284,56 @@ def public_donate():
     return redirect(url_for("index"))
 
 
+@app.route("/donations")
+def public_donations():
+    item_filter = (request.args.get("item") or "").strip()
+    section_filter = (request.args.get("section") or "").strip()
+    payment_filter = (request.args.get("payment_status") or "").strip()
+    q = (request.args.get("q") or "").strip()
+
+    conn = get_db()
+    settings = get_settings(conn)
+
+    query = "SELECT * FROM donations WHERE status = 'Approved'"
+    params = []
+
+    if item_filter:
+        query += " AND LOWER(item_name) = LOWER(?)"
+        params.append(item_filter)
+    if section_filter in DONATION_SECTIONS:
+        query += " AND donor_section = ?"
+        params.append(section_filter)
+    if payment_filter in ("Paid", "Unpaid"):
+        query += " AND payment_status = ?"
+        params.append(payment_filter)
+    if q:
+        query += " AND (item_name LIKE ? OR donor_name LIKE ? OR notes LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q])
+
+    query += " ORDER BY id DESC"
+    donations = conn.execute(query, params).fetchall()
+    preset_items = conn.execute("SELECT name FROM donation_items ORDER BY name ASC").fetchall()
+    conn.close()
+
+    paid_count = sum(1 for d in donations if (d["payment_status"] or "Unpaid") == "Paid")
+    unpaid_count = len(donations) - paid_count
+
+    return render_template(
+        "public_donations.html",
+        settings=settings,
+        donations=donations,
+        preset_items=preset_items,
+        donation_sections=DONATION_SECTIONS,
+        item_filter=item_filter,
+        section_filter=section_filter,
+        payment_filter=payment_filter,
+        q=q,
+        paid_count=paid_count,
+        unpaid_count=unpaid_count,
+    )
+
+
 # ---------------------------------------------------------------------------
 # 2. User / Volunteer Authentication (Gmail + 6-digit OTP)
 # ---------------------------------------------------------------------------

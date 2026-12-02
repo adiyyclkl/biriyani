@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explore Donations — {{ settings.event_name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+    <style>
+        .finova-sky {
+            background: linear-gradient(180deg, #5d8f4e 0%, #7aa86a 170px, #f4f5f6 340px, #f4f5f6 100%);
+        }
+    </style>
+</head>
+<body class="finova-sky text-slate-900 min-h-screen pb-28">
+    <!-- Top Header -->
+    <header class="max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-3 flex items-center justify-between gap-3">
+        <a href="{{ url_for('index') }}" class="flex items-center gap-2.5 text-white">
+            <div class="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center font-bold">
+                &larr;
+            </div>
+            <div>
+                <span class="font-bold tracking-tight text-base sm:text-lg block leading-tight">Explore Donations</span>
+                <span class="text-[11px] text-white/80 font-medium block leading-none">{{ settings.event_name }}</span>
+            </div>
+        </a>
+        <a href="{{ url_for('index') }}" class="px-4 py-2 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/25 text-white text-xs font-semibold transition">
+            Home
+        </a>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-3 space-y-5">
+        <!-- Summary Strip -->
+        <section class="grid grid-cols-3 gap-3 sm:gap-4">
+            <div class="bg-[#111315] text-white rounded-[24px] p-4 sm:p-5 shadow-md">
+                <p class="text-[11px] text-slate-400 font-medium">Matching Donations</p>
+                <p class="text-2xl sm:text-3xl font-extrabold mt-1">{{ donations|length }}</p>
+            </div>
+            <div class="bg-white rounded-[24px] p-4 sm:p-5 shadow-xs border border-slate-200/80">
+                <p class="text-[11px] text-slate-400 font-medium">Paid</p>
+                <p class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-1">{{ paid_count }}</p>
+            </div>
+            <div class="bg-white rounded-[24px] p-4 sm:p-5 shadow-xs border border-slate-200/80">
+                <p class="text-[11px] text-slate-400 font-medium">Unpaid</p>
+                <p class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1">{{ unpaid_count }}</p>
+            </div>
+        </section>
+
+        <!-- All-in-One Combined Filter Bar (Ingredient + Section + Paid/Unpaid + Search) -->
+        <section class="bg-white rounded-[28px] p-5 shadow-xs border border-slate-200/80 space-y-3">
+            <div class="flex items-center justify-between">
+                <h1 class="text-sm font-bold text-slate-900">Filter Donations (All-in-One)</h1>
+                {% if item_filter or section_filter or payment_filter or q %}
+                <a href="{{ url_for('public_donations') }}" class="text-xs font-semibold text-rose-600 hover:underline">Clear All</a>
+                {% endif %}
+            </div>
+
+            <form method="GET" action="{{ url_for('public_donations') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                <!-- Search -->
+                <input type="text" name="q" value="{{ q }}" placeholder="Search donor, item, notes..."
+                    class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+
+                <!-- Ingredient Filter -->
+                <select name="item" class="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium">
+                    <option value="">All Ingredients / Items</option>
+                    {% for pi in preset_items %}
+                    <option value="{{ pi.name }}" {% if item_filter|lower == pi.name|lower %}selected{% endif %}>{{ pi.name }}</option>
+                    {% endfor %}
+                    <option value="Cash Contribution" {% if item_filter|lower == 'cash contribution' %}selected{% endif %}>Cash Contribution</option>
+                </select>
+
+                <!-- Section Filter -->
+                <select name="section" class="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium">
+                    <option value="">All Sections</option>
+                    {% for sec in donation_sections %}
+                    <option value="{{ sec }}" {% if section_filter == sec %}selected{% endif %}>{{ sec }}</option>
+                    {% endfor %}
+                </select>
+
+                <!-- Paid / Unpaid Filter -->
+                <select name="payment_status" class="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium">
+                    <option value="">All (Paid &amp; Unpaid)</option>
+                    <option value="Paid" {% if payment_filter == 'Paid' %}selected{% endif %}>Paid Only</option>
+                    <option value="Unpaid" {% if payment_filter == 'Unpaid' %}selected{% endif %}>Unpaid Only</option>
+                </select>
+
+                <button type="submit" class="px-4 py-2.5 rounded-xl bg-[#111315] hover:bg-[#25292d] text-white text-xs font-semibold transition">
+                    Apply Filters
+                </button>
+            </form>
+        </section>
+
+        <!-- Donations List -->
+        <section class="bg-white rounded-[28px] p-5 sm:p-6 shadow-xs border border-slate-200/80 divide-y divide-slate-100">
+            {% for d in donations %}
+            <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-xs font-bold
+                        {% if d.donation_type == 'Cash' %} bg-sky-50 text-sky-700 {% else %} bg-emerald-50 text-emerald-700 {% endif %}">
+                        {{ '₹' if d.donation_type == 'Cash' else '+' }}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <p class="text-sm font-bold text-slate-900">{{ d.item_name }}</p>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold
+                                {% if d.donor_section == 'Madad' %} bg-violet-50 text-violet-700
+                                {% elif d.donor_section == 'Supporters' %} bg-sky-50 text-sky-700
+                                {% elif d.donor_section == 'Students' %} bg-emerald-50 text-emerald-700
+                                {% else %} bg-slate-100 text-slate-600 {% endif %}">
+                                {{ d.donor_section or 'Public' }}
+                            </span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold
+                                {% if (d.payment_status or 'Unpaid') == 'Paid' %} bg-emerald-100 text-emerald-800
+                                {% else %} bg-amber-100 text-amber-800 {% endif %}">
+                                {{ d.payment_status or 'Unpaid' }} &middot; {{ d.payment_method or 'Cash' }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            By {{ d.donor_name if settings.show_donor_names else 'Supporter' }}
+                            {% if d.notes %} &middot; {{ d.notes }}{% endif %}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="text-left sm:text-right shrink-0">
+                    <span class="text-sm font-extrabold text-emerald-700">
+                        {% if d.donation_type == 'Cash' %}
+                            ₹{{ "{:,.0f}".format(d.quantity) }}
+                        {% else %}
+                            {{ "%g"|format(d.quantity) }} {{ d.unit }}
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+            {% else %}
+            <p class="py-10 text-center text-sm text-slate-400">No donations match the selected filters.</p>
+            {% endfor %}
+        </section>
+    </main>
+
+    <!-- Floating Bottom Pill Dock -->
+    <nav class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-xl rounded-full px-2.5 py-2 flex items-center gap-1.5">
+        <a href="{{ url_for('index') }}" title="Home"
+           class="w-10 h-10 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"/></svg>
+        </a>
+        <a href="{{ url_for('public_donations') }}" title="Explore Donations"
+           class="px-4 h-10 rounded-full bg-[#111315] text-white text-xs font-semibold flex items-center shadow-sm">
+            Donations
+        </a>
+        <a href="{{ url_for('user_login') }}" title="Volunteer Portal"
+           class="px-4 h-10 rounded-full bg-[#5d8f4e] hover:bg-[#4e7a41] text-white text-xs font-semibold flex items-center transition shadow-xs">
+            Volunteer
+        </a>
+    </nav>
+</body>
+</html>
