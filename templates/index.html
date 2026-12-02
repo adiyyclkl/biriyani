@@ -1,0 +1,273 @@
+{% extends "base_public.html" %}
+
+{% block title %}{{ settings.event_name }} — Live Progress{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
+    <!-- Hero & Order Progress Tracker -->
+    <section class="forest-gradient rounded-3xl p-6 sm:p-10 text-white shadow-lg relative overflow-hidden">
+        <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div class="lg:col-span-7 space-y-4">
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-emerald-50 text-xs font-semibold tracking-wide uppercase">
+                    <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
+                    Live Challenge Progress
+                </span>
+                <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                    {{ settings.event_name }}
+                </h1>
+                <p class="text-emerald-100 text-sm sm:text-base max-w-xl">
+                    Every biriyani packet ordered and every kitchen ingredient donated brings our campus closer to our target. Track live orders, expenses, and community contributions below.
+                </p>
+                <div class="flex flex-wrap items-center gap-3 pt-2">
+                    <a href="{{ url_for('user_login') }}" class="px-5 py-2.5 rounded-full bg-white text-emerald-900 font-semibold text-sm hover:bg-emerald-50 transition shadow-sm">
+                        Submit Orders (Volunteer)
+                    </a>
+                    <span class="px-4 py-2 rounded-full bg-white/10 text-white text-sm font-medium border border-white/20">
+                        Packet Price: ₹{{ "%.0f"|format(settings.packet_price) }}
+                    </span>
+                </div>
+            </div>
+
+            <!-- Progress Card -->
+            <div class="lg:col-span-5 bg-white text-slate-900 rounded-2xl p-6 shadow-xl space-y-5">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Order Progress Tracker</p>
+                        <div class="mt-1 flex items-baseline gap-2">
+                            <span class="text-4xl font-extrabold text-slate-900">{{ total_packets }}</span>
+                            <span class="text-sm font-medium text-slate-500">/ {{ target_orders }} target packets</span>
+                        </div>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-sm font-bold">
+                        {{ progress_pct }}%
+                    </span>
+                </div>
+
+                <!-- Visual Progress Bar -->
+                <div>
+                    <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-emerald-600 rounded-full transition-all duration-500" style="width: {{ progress_bar_pct }}%;"></div>
+                    </div>
+                    <div class="mt-2.5 flex items-center justify-between text-xs font-medium text-slate-500">
+                        <span>{{ order_stats.total_orders }} total orders</span>
+                        {% if remaining_orders > 0 %}
+                        <span class="text-amber-700 font-semibold">{{ remaining_orders }} packets remaining</span>
+                        {% else %}
+                        <span class="text-emerald-700 font-semibold">Target Achieved!</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                    <div class="bg-slate-50 rounded-xl p-3">
+                        <p class="text-[11px] font-medium text-slate-500">Expected Revenue</p>
+                        <p class="text-lg font-bold text-slate-900">₹{{ "{:,.0f}".format(order_stats.total_revenue) }}</p>
+                    </div>
+                    <div class="bg-emerald-50 rounded-xl p-3">
+                        <p class="text-[11px] font-medium text-emerald-700">Collected (Paid)</p>
+                        <p class="text-lg font-bold text-emerald-800">₹{{ "{:,.0f}".format(order_stats.paid_revenue) }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Summary KPI Strip -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Expenses Spent</p>
+            <p class="mt-2 text-3xl font-extrabold text-slate-900">₹{{ "{:,.0f}".format(total_expenses) }}</p>
+            <p class="mt-1 text-xs text-slate-500">{{ expenses|length }} recorded expense items</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Ingredient Donations</p>
+            <p class="mt-2 text-3xl font-extrabold text-emerald-700">{{ in_kind_donations|length }} <span class="text-base font-semibold text-slate-500">items</span></p>
+            <p class="mt-1 text-xs text-slate-500">Kitchen essentials &amp; raw materials</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Cash Donations</p>
+            <p class="mt-2 text-3xl font-extrabold text-slate-900">₹{{ "{:,.0f}".format(total_cash_donations) }}</p>
+            <p class="mt-1 text-xs text-slate-500">{{ cash_donations|length }} monetary contributions</p>
+        </div>
+    </section>
+
+    <!-- Expense Summary (with Expandable Breakdown) -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100">
+            <div>
+                <h2 class="text-lg font-bold text-slate-900">Expense Summary</h2>
+                <p class="text-sm text-slate-500">Transparent accounting of kitchen, packaging, and logistics costs.</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="px-4 py-1.5 rounded-full bg-slate-100 text-slate-900 font-bold text-sm">
+                    Total: ₹{{ "{:,.2f}".format(total_expenses) }}
+                </span>
+                {% if settings.show_detailed_expenses and expenses %}
+                <button type="button" onclick="toggleExpenseDetails()" id="expenseToggleBtn"
+                    class="px-4 py-1.5 rounded-full border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">
+                    Show Breakdown
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if settings.show_detailed_expenses %}
+        <div id="expenseDetailsPanel" class="hidden divide-y divide-slate-100">
+            {% for exp in expenses %}
+            <div class="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50/60">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-semibold text-sm text-slate-900">{{ exp.title }}</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">{{ exp.category }}</span>
+                    </div>
+                    {% if exp.notes %}
+                    <p class="text-xs text-slate-500 mt-0.5">{{ exp.notes }}</p>
+                    {% endif %}
+                </div>
+                <div class="flex items-center gap-4 text-sm">
+                    <span class="text-xs text-slate-400">{{ exp.expense_date }}</span>
+                    <span class="font-bold text-slate-900">₹{{ "{:,.2f}".format(exp.amount) }}</span>
+                </div>
+            </div>
+            {% else %}
+            <p class="px-6 py-6 text-sm text-slate-500 text-center">No expenses recorded yet.</p>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="px-6 py-4 text-xs text-slate-500">Detailed expense breakdown is currently hidden by the organizer.</p>
+        {% endif %}
+    </section>
+
+    <!-- Specific Kitchen Items: Received vs Expected -->
+    {% if specific_items_progress %}
+    <section class="space-y-4">
+        <div>
+            <h2 class="text-xl font-bold text-slate-900">Kitchen Ingredient Targets (Received vs Expected)</h2>
+            <p class="text-sm text-slate-500">Live status of essential items needed for cooking — showing how much is currently received vs our expected target.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {% for item in specific_items_progress %}
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                    <h3 class="font-bold text-sm text-slate-900">{{ item.name }}</h3>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0
+                        {% if item.expected > 0 and item.received >= item.expected %} bg-emerald-100 text-emerald-800
+                        {% elif item.received > 0 %} bg-amber-50 text-amber-700
+                        {% else %} bg-slate-100 text-slate-500 {% endif %}">
+                        {{ item.pct }}%
+                    </span>
+                </div>
+
+                <div>
+                    <div class="flex items-baseline justify-between text-xs mb-1.5">
+                        <span class="font-extrabold text-base text-emerald-700">{{ "%g"|format(item.received) }} {{ item.unit }}</span>
+                        <span class="text-slate-500 font-medium">/ {{ "%g"|format(item.expected) }} {{ item.unit }} exp.</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full rounded-full transition-all duration-500
+                            {% if item.expected > 0 and item.received >= item.expected %} bg-emerald-600
+                            {% else %} bg-emerald-500 {% endif %}"
+                            style="width: {{ item.bar_pct }}%;"></div>
+                    </div>
+                    <p class="mt-1.5 text-[11px] font-medium
+                        {% if item.expected > 0 and item.remaining <= 0 %} text-emerald-700
+                        {% else %} text-slate-500 {% endif %}">
+                        {% if item.expected <= 0 %}
+                            Received so far
+                        {% elif item.remaining <= 0 %}
+                            Target achieved!
+                        {% else %}
+                            {{ "%g"|format(item.remaining) }} {{ item.unit }} more needed
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- Donations Showcase -->
+    <section class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+                <h2 class="text-xl font-bold text-slate-900">Community Donations Showcase</h2>
+                <p class="text-sm text-slate-500">In-kind kitchen ingredients (Ulli, Upp, Mulak, Rice, Chicken &amp; more) and cash contributions.</p>
+            </div>
+        </div>
+
+        <!-- In-Kind Kitchen Ingredients -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {% for d in in_kind_donations %}
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-emerald-300 transition flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                            In-Kind Ingredient
+                        </span>
+                        <span class="text-base font-extrabold text-emerald-700">
+                            {{ "%g"|format(d.quantity) }} {{ d.unit }}
+                        </span>
+                    </div>
+                    <h3 class="mt-3 text-base font-bold text-slate-900">{{ d.item_name }}</h3>
+                    {% if d.notes %}
+                    <p class="mt-1 text-xs text-slate-500">{{ d.notes }}</p>
+                    {% endif %}
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span class="text-slate-400">Donated by</span>
+                    <span class="font-semibold text-slate-700">
+                        {{ d.donor_name if settings.show_donor_names else 'Supporter' }}
+                    </span>
+                </div>
+            </div>
+            {% else %}
+            <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+                No ingredient donations recorded yet.
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Cash Donations -->
+        {% if cash_donations %}
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-4">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="font-bold text-slate-900 text-base">Cash Donations</h3>
+                <span class="text-sm font-bold text-emerald-700">Total: ₹{{ "{:,.0f}".format(total_cash_donations) }}</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+                {% for cd in cash_donations %}
+                <div class="px-6 py-3.5 flex items-center justify-between gap-4">
+                    <div>
+                        <p class="text-sm font-semibold text-slate-900">
+                            {{ cd.donor_name if settings.show_donor_names else 'Well-Wisher' }}
+                        </p>
+                        {% if cd.notes %}
+                        <p class="text-xs text-slate-500">{{ cd.notes }}</p>
+                        {% endif %}
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 font-bold text-sm">
+                        ₹{{ "{:,.0f}".format(cd.quantity) }}
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleExpenseDetails() {
+    const panel = document.getElementById('expenseDetailsPanel');
+    const btn = document.getElementById('expenseToggleBtn');
+    if (!panel || !btn) return;
+    panel.classList.toggle('hidden');
+    btn.textContent = panel.classList.contains('hidden') ? 'Show Breakdown' : 'Hide Breakdown';
+}
+</script>
+{% endblock %}

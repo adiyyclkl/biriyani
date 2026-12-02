@@ -1,0 +1,469 @@
+{% extends "base_admin.html" %}
+
+{% block title %}Orders Management — Admin Panel{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    <!-- Header & Toolbar (matching Uxerflow reference) -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Orders</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Manage all Biriyani orders, bulk-add rows, or tick pending orders to mark them Paid.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{{ url_for('admin_export_orders', **filters) }}"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                </svg>
+                Export CSV
+            </a>
+            <button type="button" onclick="openModal('bulkAddAdminModal')"
+                class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
+                + Bulk Add
+            </button>
+            <button type="button" onclick="openModal('addAdminOrderModal')"
+                class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition shadow-xs">
+                + Add New Order
+            </button>
+        </div>
+    </div>
+
+    <!-- 4-Column Summary Strip -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-4">
+            <p class="text-xs text-slate-500 font-medium">Filtered Orders</p>
+            <p class="text-2xl font-extrabold text-slate-900 mt-1">{{ summary.count }}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-4">
+            <p class="text-xs text-slate-500 font-medium">Total Packets</p>
+            <p class="text-2xl font-extrabold text-emerald-700 mt-1">{{ summary.packets }}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-4">
+            <p class="text-xs text-slate-500 font-medium">Total Value</p>
+            <p class="text-2xl font-extrabold text-slate-900 mt-1">₹{{ "{:,.0f}".format(summary.revenue) }}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-4">
+            <p class="text-xs text-slate-500 font-medium">Paid Collected</p>
+            <p class="text-2xl font-extrabold text-emerald-700 mt-1">₹{{ "{:,.0f}".format(summary.paid) }}</p>
+        </div>
+    </div>
+
+    <!-- Filter Toolbar -->
+    <form method="GET" action="{{ url_for('admin_orders') }}" class="bg-white rounded-2xl border border-slate-200/90 p-3.5 flex flex-wrap items-center gap-2.5">
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Search customer, phone, place..."
+            class="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-700">
+
+        <select name="volunteer_id" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Volunteers</option>
+            <option value="admin" {% if filters.volunteer_id == 'admin' %}selected{% endif %}>Direct / Admin</option>
+            {% for v in volunteers %}
+            <option value="{{ v.id }}" {% if filters.volunteer_id == v.id|string %}selected{% endif %}>{{ v.name }}</option>
+            {% endfor %}
+        </select>
+
+        <select name="payment_status" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Payments</option>
+            <option value="Paid" {% if filters.payment_status == 'Paid' %}selected{% endif %}>Paid</option>
+            <option value="Pending" {% if filters.payment_status == 'Pending' %}selected{% endif %}>Pending</option>
+        </select>
+
+        <select name="delivery_status" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Delivery</option>
+            <option value="Delivered" {% if filters.delivery_status == 'Delivered' %}selected{% endif %}>Delivered</option>
+            <option value="Pending" {% if filters.delivery_status == 'Pending' %}selected{% endif %}>Pending</option>
+        </select>
+
+        <select name="place" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Places</option>
+            {% for p in places %}
+            <option value="{{ p }}" {% if filters.place == p %}selected{% endif %}>{{ p }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit" class="px-4 py-2 rounded-xl forest-gradient text-white text-xs font-semibold">Apply</button>
+        {% if filters.q or filters.volunteer_id or filters.payment_status or filters.delivery_status or filters.place %}
+        <a href="{{ url_for('admin_orders') }}" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100">Reset</a>
+        {% endif %}
+    </form>
+
+    <!-- Orders Data Table with Bulk Checkboxes -->
+    <form id="adminBulkForm" action="{{ url_for('admin_bulk_action_orders') }}" method="POST" class="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-xs">
+        <input type="hidden" name="bulk_action" id="admin_bulk_action" value="mark_paid_cash">
+
+        <!-- Bulk Action Bar (Uxerflow style) -->
+        <div id="adminBulkBar" class="hidden bg-emerald-50 border-b border-emerald-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-emerald-900"><span id="adminSelectedCount">0</span> Selected</span>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="submitAdminBulk('mark_paid_cash')" class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800">
+                    &check; Paid (Cash)
+                </button>
+                <button type="button" onclick="submitAdminBulk('mark_paid_upi')" class="px-3 py-1.5 rounded-xl bg-sky-700 text-white text-xs font-semibold hover:bg-sky-800">
+                    &check; Paid (UPI)
+                </button>
+                <button type="button" onclick="submitAdminBulk('mark_delivered')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">
+                    Mark Delivered
+                </button>
+                <button type="button" onclick="submitAdminBulk('mark_pending')" class="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-800 text-xs font-semibold hover:bg-amber-50">
+                    Mark Pending
+                </button>
+                <button type="button" onclick="if(confirm('Delete selected orders?')) submitAdminBulk('delete')" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-semibold hover:bg-rose-50">
+                    Delete
+                </button>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-[#F8FAFC] border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <th class="px-4 py-3 w-10">
+                            <input type="checkbox" id="adminSelectAll" onchange="toggleAllAdminOrders(this)" class="w-4 h-4 accent-emerald-700 rounded cursor-pointer">
+                        </th>
+                        <th class="px-4 py-3">#</th>
+                        <th class="px-4 py-3">Customer</th>
+                        <th class="px-4 py-3">Volunteer</th>
+                        <th class="px-4 py-3">Place</th>
+                        <th class="px-4 py-3">Packets</th>
+                        <th class="px-4 py-3">Amount</th>
+                        <th class="px-4 py-3">Payment</th>
+                        <th class="px-4 py-3">Delivery</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                    {% for o in orders %}
+                    <tr class="hover:bg-slate-50/80 transition {% if o.payment_status == 'Pending' %}bg-amber-50/20{% endif %}">
+                        <td class="px-4 py-3.5">
+                            <input type="checkbox" name="order_ids[]" value="{{ o.id }}" onchange="updateAdminBulkBar()"
+                                class="admin-order-cb w-4 h-4 accent-emerald-700 rounded cursor-pointer">
+                        </td>
+                        <td class="px-4 py-3.5 font-semibold text-slate-400">#{{ o.id }}</td>
+                        <td class="px-4 py-3.5">
+                            <p class="font-bold text-slate-900">{{ o.customer_name }}</p>
+                            <p class="text-[11px] text-slate-500">{{ o.phone }}</p>
+                        </td>
+                        <td class="px-4 py-3.5 font-medium text-slate-700">{{ o.volunteer_name }}</td>
+                        <td class="px-4 py-3.5 text-slate-600">{{ o.place }}</td>
+                        <td class="px-4 py-3.5 font-extrabold text-slate-900">{{ o.quantity }}</td>
+                        <td class="px-4 py-3.5 font-bold text-slate-900">₹{{ "{:,.0f}".format(o.total_amount) }}</td>
+                        <td class="px-4 py-3.5">
+                            <span class="px-2.5 py-1 rounded-full font-semibold
+                                {% if o.payment_status == 'Paid' %} bg-emerald-50 text-emerald-700
+                                {% else %} bg-amber-100 text-amber-800 {% endif %}">
+                                {{ o.payment_status }} &middot; {{ o.payment_method }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3.5">
+                            <span class="px-2.5 py-1 rounded-full font-semibold
+                                {% if o.delivery_status == 'Delivered' %} bg-sky-50 text-sky-700
+                                {% else %} bg-slate-100 text-slate-600 {% endif %}">
+                                {{ o.delivery_status }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1">
+                            {% if o.payment_status != 'Paid' %}
+                            <button type="submit" formaction="{{ url_for('admin_quick_status', order_id=o.id) }}" formmethod="POST"
+                                name="action" value="mark_paid"
+                                class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold hover:bg-emerald-100">Paid</button>
+                            {% endif %}
+                            {% if o.delivery_status != 'Delivered' %}
+                            <button type="submit" formaction="{{ url_for('admin_quick_status', order_id=o.id) }}" formmethod="POST"
+                                name="action" value="mark_delivered"
+                                class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-semibold hover:bg-sky-100">Delivered</button>
+                            {% endif %}
+                            <button type="button"
+                                onclick='openEditAdminOrder({{ o.id }}, {{ (o.volunteer_id or "")|tojson }}, {{ o.customer_name|tojson }}, {{ o.phone|tojson }}, {{ o.quantity }}, {{ o.place|tojson }}, {{ o.payment_status|tojson }}, {{ o.payment_method|tojson }}, {{ o.delivery_status|tojson }}, {{ (o.notes or "")|tojson }})'
+                                class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100">
+                                Edit
+                            </button>
+                            <button type="submit" formaction="{{ url_for('admin_delete_order', order_id=o.id) }}" formmethod="POST"
+                                onclick="return confirm('Delete order #{{ o.id }}?');"
+                                class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 font-semibold">Del</button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="10" class="px-4 py-10 text-center text-sm text-slate-400">No orders match the current filters.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+</div>
+
+<!-- Bulk Add Admin Orders Modal -->
+<div id="bulkAddAdminModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] flex flex-col">
+        <div class="flex items-center justify-between">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Bulk Add Orders (Admin)</h3>
+                <p class="text-xs text-slate-500">Enter multiple orders at once. Blank rows are skipped automatically.</p>
+            </div>
+            <button type="button" onclick="closeModal('bulkAddAdminModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+
+        <form action="{{ url_for('admin_bulk_add_orders') }}" method="POST" class="flex-1 flex flex-col overflow-hidden space-y-4">
+            <div class="overflow-y-auto overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left border-collapse min-w-[800px]">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="px-3 py-2.5">Customer Name *</th>
+                            <th class="px-3 py-2.5">Phone *</th>
+                            <th class="px-3 py-2.5 w-20">Qty *</th>
+                            <th class="px-3 py-2.5">Place *</th>
+                            <th class="px-3 py-2.5 w-32">Volunteer</th>
+                            <th class="px-3 py-2.5 w-24">Payment</th>
+                            <th class="px-3 py-2.5 w-24">Method</th>
+                            <th class="px-3 py-2.5">Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bulkAdminRows" class="divide-y divide-slate-100 text-xs">
+                        {% for _ in range(5) %}
+                        <tr>
+                            <td class="p-2"><input type="text" name="customer_name[]" placeholder="Name" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="phone[]" placeholder="98470..." class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="number" name="quantity[]" min="1" value="1" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="place[]" placeholder="Place" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2">
+                                <select name="volunteer_id[]" class="w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                    <option value="admin">Direct / Admin</option>
+                                    {% for v in volunteers %}
+                                    <option value="{{ v.id }}">{{ v.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td class="p-2">
+                                <select name="payment_status[]" class="w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                    <option value="Pending">Pending</option>
+                                    <option value="Paid">Paid</option>
+                                </select>
+                            </td>
+                            <td class="p-2">
+                                <select name="payment_method[]" class="w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                    <option value="Cash">Cash</option>
+                                    <option value="UPI">UPI</option>
+                                </select>
+                            </td>
+                            <td class="p-2"><input type="text" name="notes[]" placeholder="Optional" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button type="button" onclick="addMoreBulkAdminRows(3)" class="px-4 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    + Add 3 More Rows
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeModal('bulkAddAdminModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Save All Orders</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Add Admin Order Modal -->
+<div id="addAdminOrderModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Add Order (Admin)</h3>
+            <button type="button" onclick="closeModal('addAdminOrderModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+        <form action="{{ url_for('admin_add_order') }}" method="POST" class="space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Name *</label>
+                    <input type="text" name="customer_name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone *</label>
+                    <input type="text" name="phone" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Packets (Qty) *</label>
+                    <input type="number" name="quantity" min="1" value="1" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Volunteer</label>
+                    <select name="volunteer_id" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="admin">Direct / Admin</option>
+                        {% for v in volunteers %}
+                        <option value="{{ v.id }}">{{ v.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Place / Address *</label>
+                <input type="text" name="place" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Payment</label>
+                    <select name="payment_status" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Pending">Pending</option>
+                        <option value="Paid">Paid</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Method</label>
+                    <select name="payment_method" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Cash">Cash</option>
+                        <option value="UPI">UPI</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Delivery</label>
+                    <select name="delivery_status" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Pending">Pending</option>
+                        <option value="Delivered">Delivered</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+                <input type="text" name="notes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('addAdminOrderModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Create Order</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Admin Order Modal -->
+<div id="editAdminOrderModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Edit Order</h3>
+            <button type="button" onclick="closeModal('editAdminOrderModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+        <form id="editAdminOrderForm" method="POST" class="space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Name *</label>
+                    <input type="text" name="customer_name" id="ea_name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone *</label>
+                    <input type="text" name="phone" id="ea_phone" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Packets (Qty) *</label>
+                    <input type="number" name="quantity" id="ea_qty" min="1" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Volunteer</label>
+                    <select name="volunteer_id" id="ea_vol" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="admin">Direct / Admin</option>
+                        {% for v in volunteers %}
+                        <option value="{{ v.id }}">{{ v.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Place / Address *</label>
+                <input type="text" name="place" id="ea_place" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Payment</label>
+                    <select name="payment_status" id="ea_pstatus" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Pending">Pending</option>
+                        <option value="Paid">Paid</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Method</label>
+                    <select name="payment_method" id="ea_pmethod" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Cash">Cash</option>
+                        <option value="UPI">UPI</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Delivery</label>
+                    <select name="delivery_status" id="ea_dstatus" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Pending">Pending</option>
+                        <option value="Delivered">Delivered</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+                <input type="text" name="notes" id="ea_notes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('editAdminOrderModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+if (window.location.hash === '#add') {
+    openModal('addAdminOrderModal');
+}
+function openEditAdminOrder(id, volId, name, phone, qty, place, pstatus, pmethod, dstatus, notes) {
+    document.getElementById('editAdminOrderForm').action = `/admin/orders/${id}/edit`;
+    document.getElementById('ea_vol').value = volId ? String(volId) : 'admin';
+    document.getElementById('ea_name').value = name;
+    document.getElementById('ea_phone').value = phone;
+    document.getElementById('ea_qty').value = qty;
+    document.getElementById('ea_place').value = place;
+    document.getElementById('ea_pstatus').value = pstatus;
+    document.getElementById('ea_pmethod').value = pmethod;
+    document.getElementById('ea_dstatus').value = dstatus;
+    document.getElementById('ea_notes').value = notes;
+    openModal('editAdminOrderModal');
+}
+
+function toggleAllAdminOrders(master) {
+    document.querySelectorAll('.admin-order-cb').forEach((cb) => {
+        cb.checked = master.checked;
+    });
+    updateAdminBulkBar();
+}
+
+function updateAdminBulkBar() {
+    const checked = document.querySelectorAll('.admin-order-cb:checked').length;
+    const bar = document.getElementById('adminBulkBar');
+    document.getElementById('adminSelectedCount').textContent = checked;
+    if (checked > 0) {
+        bar.classList.remove('hidden');
+    } else {
+        bar.classList.add('hidden');
+    }
+}
+
+function submitAdminBulk(action) {
+    document.getElementById('admin_bulk_action').value = action;
+    document.getElementById('adminBulkForm').submit();
+}
+
+function addMoreBulkAdminRows(count) {
+    const tbody = document.getElementById('bulkAdminRows');
+    const firstRow = tbody.querySelector('tr');
+    if (!firstRow) return;
+    for (let i = 0; i < count; i++) {
+        const clone = firstRow.cloneNode(true);
+        clone.querySelectorAll('input').forEach((inp) => {
+            inp.value = inp.type === 'number' ? '1' : '';
+        });
+        tbody.appendChild(clone);
+    }
+}
+</script>
+{% endblock %}

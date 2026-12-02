@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ site_settings.event_name }}{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+    <!-- Top Navigation -->
+    <header class="bg-white/90 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <a href="{{ url_for('index') }}" class="flex items-center gap-2.5 group">
+                <div class="w-9 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-bold shadow-sm group-hover:bg-emerald-800 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z"/>
+                    </svg>
+                </div>
+                <div>
+                    <span class="font-bold text-slate-900 tracking-tight text-base sm:text-lg block leading-tight">{{ site_settings.event_name }}</span>
+                    <span class="text-[11px] text-emerald-700 font-medium uppercase tracking-wider hidden sm:block">Live Charity Tracker</span>
+                </div>
+            </a>
+
+            <nav class="flex items-center gap-2 sm:gap-3">
+                <a href="{{ url_for('index') }}" class="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">
+                    Overview
+                </a>
+                {% if session.get('user_id') %}
+                <a href="{{ url_for('user_dashboard') }}" class="px-3.5 py-2 rounded-full text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition shadow-sm">
+                    Volunteer Portal
+                </a>
+                {% else %}
+                <a href="{{ url_for('user_login') }}" class="px-3.5 py-2 rounded-full text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition shadow-sm">
+                    Volunteer Login
+                </a>
+                {% endif %}
+                <a href="{{ url_for('admin_dashboard') if session.get('is_admin') else url_for('admin_login') }}"
+                   class="px-3.5 py-2 rounded-full text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">
+                    Admin
+                </a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Flash Notifications -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-4 space-y-2">
+            {% for category, message in messages %}
+            <div data-flash class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium shadow-sm
+                {% if category == 'success' %} bg-emerald-50 border-emerald-200 text-emerald-800
+                {% elif category == 'error' %} bg-rose-50 border-rose-200 text-rose-800
+                {% elif category == 'warning' %} bg-amber-50 border-amber-200 text-amber-800
+                {% else %} bg-sky-50 border-sky-200 text-sky-800 {% endif %}">
+                <span>{{ message }}</span>
+                <button onclick="this.parentElement.remove()" class="text-current opacity-60 hover:opacity-100">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
+
+    <main class="flex-1">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-16">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+            <p>&copy; {{ current_year }} {{ site_settings.event_name }}. Built for campus community impact.</p>
+            <div class="flex items-center gap-4">
+                <a href="{{ url_for('user_login') }}" class="hover:text-emerald-700 font-medium">Volunteer Login</a>
+                <a href="{{ url_for('admin_login') }}" class="hover:text-emerald-700 font-medium">Admin Panel</a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,205 @@
+{% extends "base_admin.html" %}
+
+{% block title %}Volunteers Management — Admin Panel{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Volunteers &amp; Leaderboard</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Track packet collection per student volunteer and manage account access.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+            <button type="button" onclick="openModal('bulkAddVolunteerModal')"
+                class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
+                + Bulk Add
+            </button>
+            <button type="button" onclick="openModal('addVolunteerModal')"
+                class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition shadow-xs">
+                + Add Volunteer
+            </button>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-xs">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-[#F8FAFC] border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <th class="px-4 py-3">Rank</th>
+                        <th class="px-4 py-3">Volunteer</th>
+                        <th class="px-4 py-3">Department / Phone</th>
+                        <th class="px-4 py-3">Orders</th>
+                        <th class="px-4 py-3">Packets Collected</th>
+                        <th class="px-4 py-3">Order Value</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                    {% for v in volunteers %}
+                    <tr class="hover:bg-slate-50/80">
+                        <td class="px-4 py-3.5 font-extrabold text-slate-400">#{{ loop.index }}</td>
+                        <td class="px-4 py-3.5">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center">
+                                    {{ v.name[:2]|upper }}
+                                </div>
+                                <div>
+                                    <p class="font-bold text-slate-900">{{ v.name }}</p>
+                                    <p class="text-[11px] text-slate-400">
+                                        {% if v.username %}@{{ v.username }} &middot; {% endif %}{{ v.email }}
+                                    </p>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3.5 text-slate-600">
+                            <p>{{ v.department or '—' }}</p>
+                            <p class="text-[11px] text-slate-400">{{ v.phone or '' }}</p>
+                        </td>
+                        <td class="px-4 py-3.5 font-semibold text-slate-700">{{ v.order_count }}</td>
+                        <td class="px-4 py-3.5 font-extrabold text-emerald-700">{{ v.total_packets }} pkts</td>
+                        <td class="px-4 py-3.5 font-bold text-slate-900">₹{{ "{:,.0f}".format(v.total_amount) }}</td>
+                        <td class="px-4 py-3.5">
+                            <span class="px-2.5 py-1 rounded-full font-semibold
+                                {% if v.is_active %} bg-emerald-50 text-emerald-700
+                                {% else %} bg-rose-50 text-rose-700 {% endif %}">
+                                {{ 'Active' if v.is_active else 'Blocked' }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1">
+                            <form action="{{ url_for('admin_toggle_volunteer', user_id=v.id) }}" method="POST" class="inline">
+                                <button type="submit"
+                                    class="px-2.5 py-1 rounded-lg border border-slate-200 font-semibold
+                                    {% if v.is_active %} text-amber-700 hover:bg-amber-50 {% else %} text-emerald-700 hover:bg-emerald-50 {% endif %}">
+                                    {{ 'Block' if v.is_active else 'Activate' }}
+                                </button>
+                            </form>
+                            <form action="{{ url_for('admin_delete_volunteer', user_id=v.id) }}" method="POST" class="inline"
+                                  onsubmit="return confirm('Delete volunteer {{ v.name }}? Their orders will remain as Direct/Admin.');">
+                                <button type="submit" class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 font-semibold">Del</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="px-4 py-10 text-center text-sm text-slate-400">No volunteers registered yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Add Volunteers Modal -->
+<div id="bulkAddVolunteerModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] flex flex-col">
+        <div class="flex items-center justify-between">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Bulk Add Volunteers</h3>
+                <p class="text-xs text-slate-500">Create multiple volunteer username/password accounts at once. Blank rows are skipped.</p>
+            </div>
+            <button type="button" onclick="closeModal('bulkAddVolunteerModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+
+        <form action="{{ url_for('admin_bulk_add_volunteers') }}" method="POST" class="flex-1 flex flex-col overflow-hidden space-y-4">
+            <div class="overflow-y-auto overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left border-collapse min-w-[780px]">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="px-3 py-2.5">Full Name *</th>
+                            <th class="px-3 py-2.5">Username *</th>
+                            <th class="px-3 py-2.5">Password *</th>
+                            <th class="px-3 py-2.5">Phone</th>
+                            <th class="px-3 py-2.5">Department</th>
+                            <th class="px-3 py-2.5">Email (Optional)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bulkVolunteerRows" class="divide-y divide-slate-100 text-xs">
+                        {% for _ in range(5) %}
+                        <tr>
+                            <td class="p-2"><input type="text" name="name[]" placeholder="Full Name" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="username[]" placeholder="username" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="password[]" placeholder="Min 4 chars" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="phone[]" placeholder="98470..." class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="department[]" placeholder="B.Tech CSE" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="email" name="email[]" placeholder="Optional" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button type="button" onclick="addMoreBulkVolunteerRows(3)" class="px-4 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    + Add 3 More Rows
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeModal('bulkAddVolunteerModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Create All Volunteers</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Add Volunteer Modal -->
+<div id="addVolunteerModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Add Volunteer Account</h3>
+            <button type="button" onclick="closeModal('addVolunteerModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+        <form action="{{ url_for('admin_add_volunteer') }}" method="POST" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
+                <input type="text" name="name" required placeholder="e.g., Arjun Menon" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Username *</label>
+                    <input type="text" name="username" required placeholder="arjun_cse" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Password *</label>
+                    <input type="password" name="password" required minlength="4" placeholder="Min 4 chars" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                    <input type="text" name="phone" placeholder="98470..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
+                    <input type="text" name="department" placeholder="B.Tech CSE" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Email (Optional)</label>
+                <input type="email" name="email" placeholder="Optional" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('addVolunteerModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Create Volunteer</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function addMoreBulkVolunteerRows(count) {
+    const tbody = document.getElementById('bulkVolunteerRows');
+    const firstRow = tbody.querySelector('tr');
+    if (!firstRow) return;
+    for (let i = 0; i < count; i++) {
+        const clone = firstRow.cloneNode(true);
+        clone.querySelectorAll('input').forEach((inp) => inp.value = '');
+        tbody.appendChild(clone);
+    }
+}
+</script>
+{% endblock %}

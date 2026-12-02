@@ -1,0 +1,244 @@
+{% extends "base_admin.html" %}
+
+{% block title %}Dashboard — Admin Panel{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Title Row -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Dashboard</h1>
+            <p class="text-sm text-slate-500 mt-0.5">Plan, track, and manage {{ settings.event_name }} in real time.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+            <a href="{{ url_for('admin_orders') }}#add"
+               class="px-4 py-2.5 rounded-full forest-gradient text-white text-xs sm:text-sm font-semibold hover:opacity-95 transition shadow-xs">
+                + Add Order
+            </a>
+            <a href="{{ url_for('admin_export_orders') }}"
+               class="px-4 py-2.5 rounded-full border border-slate-200 bg-white text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 transition">
+                Export CSV
+            </a>
+        </div>
+    </div>
+
+    <!-- 4-Column KPI Cards (matching Donezo reference) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <!-- Primary Forest-Green Card -->
+        <a href="{{ url_for('admin_orders') }}" class="forest-gradient rounded-2xl p-5 text-white shadow-sm hover:opacity-95 transition flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-emerald-100">Total Packets</span>
+                <span class="w-8 h-8 rounded-full bg-white text-emerald-900 flex items-center justify-center text-sm font-bold">&nearr;</span>
+            </div>
+            <div class="mt-4">
+                <p class="text-4xl font-extrabold tracking-tight">{{ total_packets }}</p>
+                <div class="mt-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-medium text-emerald-50">
+                    <span>Target: {{ target_orders }} packets ({{ progress_pct }}%)</span>
+                </div>
+            </div>
+        </a>
+
+        <!-- Revenue Card -->
+        <a href="{{ url_for('admin_orders') }}" class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-emerald-300 transition flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-slate-700">Total Revenue</span>
+                <span class="w-8 h-8 rounded-full border border-slate-200 text-slate-600 flex items-center justify-center text-sm">&nearr;</span>
+            </div>
+            <div class="mt-4">
+                <p class="text-3xl font-extrabold text-slate-900 tracking-tight">₹{{ "{:,.0f}".format(order_stats.total_revenue) }}</p>
+                <p class="mt-2 text-xs text-emerald-700 font-semibold">
+                    ₹{{ "{:,.0f}".format(order_stats.paid_revenue) }} collected (Paid)
+                </p>
+            </div>
+        </a>
+
+        <!-- Expenses Card -->
+        <a href="{{ url_for('admin_expenses') }}" class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-emerald-300 transition flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-slate-700">Total Expenses</span>
+                <span class="w-8 h-8 rounded-full border border-slate-200 text-slate-600 flex items-center justify-center text-sm">&nearr;</span>
+            </div>
+            <div class="mt-4">
+                <p class="text-3xl font-extrabold text-slate-900 tracking-tight">₹{{ "{:,.0f}".format(total_expenses) }}</p>
+                <p class="mt-2 text-xs text-slate-500 font-medium">
+                    Net Balance: ₹{{ "{:,.0f}".format(order_stats.paid_revenue + total_cash_donations - total_expenses) }}
+                </p>
+            </div>
+        </a>
+
+        <!-- Volunteers & Donations Card -->
+        <a href="{{ url_for('admin_volunteers') }}" class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-emerald-300 transition flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-slate-700">Active Volunteers</span>
+                <span class="w-8 h-8 rounded-full border border-slate-200 text-slate-600 flex items-center justify-center text-sm">&nearr;</span>
+            </div>
+            <div class="mt-4">
+                <p class="text-3xl font-extrabold text-slate-900 tracking-tight">{{ active_volunteers }}</p>
+                <p class="mt-2 text-xs text-slate-500 font-medium">
+                    {{ in_kind_count }} in-kind donations logged
+                </p>
+            </div>
+        </a>
+    </div>
+
+    <!-- Middle Bento Row: Analytics Chart + Quick Summary + Recent Orders -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Order Analytics Bar Chart (7 Days) -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Order Analytics</h2>
+                    <p class="text-xs text-slate-400">Packets ordered over last 7 days</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">Live</span>
+            </div>
+            <div class="h-44 flex items-end justify-between gap-2.5 pt-6 px-1">
+                {% for day in chart_days %}
+                <div class="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
+                    <span class="text-[10px] font-bold text-slate-500 opacity-0 group-hover:opacity-100 transition">{{ day.packets }}</span>
+                    <div class="w-full max-w-[38px] rounded-full transition-all duration-300
+                        {% if day.packets > 0 and loop.index % 2 == 0 %} bg-emerald-700
+                        {% elif day.packets > 0 %} bg-emerald-500
+                        {% else %} striped-bar {% endif %}"
+                        style="height: {{ day.height_pct }}%;" title="{{ day.full_day }}: {{ day.packets }} packets">
+                    </div>
+                    <span class="text-xs font-semibold text-slate-500">{{ day.label }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Challenge Quick Actions / Reminders -->
+        <div class="lg:col-span-3 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
+            <div>
+                <h2 class="text-base font-bold text-slate-900">Quick Actions</h2>
+                <p class="text-xs text-slate-400 mt-1">Manage challenge operations</p>
+                <div class="mt-4 space-y-2.5">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <p class="text-xs font-semibold text-slate-800">Delivered Packets</p>
+                        <p class="text-lg font-extrabold text-emerald-700 mt-0.5">{{ order_stats.delivered_packets }} / {{ total_packets }}</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <p class="text-xs font-semibold text-slate-800">Cash Donations</p>
+                        <p class="text-lg font-extrabold text-slate-900 mt-0.5">₹{{ "{:,.0f}".format(total_cash_donations) }}</p>
+                    </div>
+                </div>
+            </div>
+            <a href="{{ url_for('admin_settings') }}"
+               class="mt-4 block w-full text-center py-2.5 rounded-full forest-gradient text-white text-xs font-semibold hover:opacity-95 transition">
+                Edit Challenge Settings
+            </a>
+        </div>
+
+        <!-- Recent Orders List -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-base font-bold text-slate-900">Recent Orders</h2>
+                <a href="{{ url_for('admin_orders') }}" class="px-3 py-1 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    View All
+                </a>
+            </div>
+            <div class="space-y-3">
+                {% for o in recent_orders %}
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">
+                            {{ o.quantity }}x
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-900 truncate">{{ o.customer_name }}</p>
+                            <p class="text-[11px] text-slate-400 truncate">{{ o.place }} &middot; {{ o.volunteer_name }}</p>
+                        </div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0
+                        {% if o.payment_status == 'Paid' %} bg-emerald-50 text-emerald-700
+                        {% else %} bg-amber-50 text-amber-700 {% endif %}">
+                        {{ o.payment_status }}
+                    </span>
+                </div>
+                {% else %}
+                <p class="text-xs text-slate-400 text-center py-4">No orders yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Bento Row: Volunteer Leaderboard + Target Progress Gauge + Dark Summary Card -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Volunteer Leaderboard (Team Collaboration style) -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-base font-bold text-slate-900">Volunteer Leaderboard</h2>
+                <a href="{{ url_for('admin_volunteers') }}" class="px-3 py-1 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    Manage
+                </a>
+            </div>
+            <div class="space-y-3">
+                {% for v in top_volunteers %}
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
+                            {{ v.name[:2]|upper }}
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-900 truncate">{{ v.name }}</p>
+                            <p class="text-[11px] text-slate-400 truncate">{{ v.department or 'Volunteer' }} &middot; {{ v.order_count }} orders</p>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 shrink-0">
+                        {{ v.total_packets }} pkts
+                    </span>
+                </div>
+                {% else %}
+                <p class="text-xs text-slate-400 text-center py-4">No volunteers registered yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Target Progress Semi-Circular Gauge (matching Donezo 41% gauge) -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col items-center justify-between">
+            <div class="w-full flex items-center justify-between">
+                <h2 class="text-base font-bold text-slate-900">Target Progress</h2>
+                <span class="text-xs font-semibold text-slate-400">{{ total_packets }} / {{ target_orders }}</span>
+            </div>
+
+            <div class="relative w-52 h-28 mt-3 flex items-end justify-center">
+                <svg viewBox="0 0 200 110" class="w-full h-full overflow-visible">
+                    <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#e2e8f0" stroke-width="20" stroke-linecap="round"/>
+                    <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#15803d" stroke-width="20" stroke-linecap="round"
+                          stroke-dasharray="251.2"
+                          stroke-dashoffset="{{ 251.2 - (251.2 * progress_pct / 100) }}"/>
+                </svg>
+                <div class="absolute bottom-1 text-center">
+                    <span class="text-3xl font-extrabold text-slate-900">{{ progress_pct }}%</span>
+                    <span class="block text-[11px] font-medium text-emerald-700">Target Reached</span>
+                </div>
+            </div>
+
+            <div class="w-full flex items-center justify-center gap-5 text-xs text-slate-500 pt-2">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-700"></span> Ordered</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-200"></span> Remaining</span>
+            </div>
+        </div>
+
+        <!-- Dark Forest Summary Card -->
+        <div class="lg:col-span-3 dark-forest-card rounded-2xl p-5 text-white flex flex-col justify-between shadow-sm">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Kitchen &amp; Donations</p>
+                <p class="text-3xl font-extrabold mt-3">{{ in_kind_count }} Items</p>
+                <p class="text-xs text-emerald-100/80 mt-1">In-kind ingredients donated (Ulli, Upp, Mulak, Rice &amp; more)</p>
+            </div>
+            <div class="pt-4 space-y-2">
+                <a href="{{ url_for('admin_donations') }}"
+                   class="block w-full text-center py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold transition">
+                    Manage Donations
+                </a>
+                <a href="{{ url_for('admin_expenses') }}"
+                   class="block w-full text-center py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold transition">
+                    Manage Expenses
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

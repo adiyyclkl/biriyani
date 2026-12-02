@@ -1,0 +1,256 @@
+{% extends "base_admin.html" %}
+
+{% block title %}Expenses Management — Admin Panel{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Expenses</h1>
+            <p class="text-xs text-slate-500 mt-0.5">All changes automatically recalculate Total Expenses on the Public Page.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+            <button type="button" onclick="openModal('bulkAddExpenseModal')"
+                class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
+                + Bulk Add
+            </button>
+            <button type="button" onclick="openModal('addExpenseModal')"
+                class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition shadow-xs">
+                + Add Expense
+            </button>
+        </div>
+    </div>
+
+    <!-- Summary & Category Pills -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="forest-gradient text-white rounded-2xl p-4">
+            <p class="text-xs text-emerald-100 font-medium">Total Expenses</p>
+            <p class="text-2xl font-extrabold mt-1">₹{{ "{:,.2f}".format(total_expenses) }}</p>
+        </div>
+        {% for cat in category_rows[:3] %}
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-4">
+            <p class="text-xs text-slate-500 font-medium">{{ cat.category }}</p>
+            <p class="text-2xl font-extrabold text-slate-900 mt-1">₹{{ "{:,.0f}".format(cat.total) }}</p>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Expenses Table -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-xs">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-[#F8FAFC] border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <th class="px-4 py-3">Title</th>
+                        <th class="px-4 py-3">Category</th>
+                        <th class="px-4 py-3">Date</th>
+                        <th class="px-4 py-3">Amount</th>
+                        <th class="px-4 py-3">Notes</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                    {% for e in expenses %}
+                    <tr class="hover:bg-slate-50/80">
+                        <td class="px-4 py-3.5 font-bold text-slate-900">{{ e.title }}</td>
+                        <td class="px-4 py-3.5">
+                            <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">{{ e.category }}</span>
+                        </td>
+                        <td class="px-4 py-3.5 text-slate-500">{{ e.expense_date }}</td>
+                        <td class="px-4 py-3.5 font-extrabold text-slate-900">₹{{ "{:,.2f}".format(e.amount) }}</td>
+                        <td class="px-4 py-3.5 text-slate-500 max-w-xs truncate">{{ e.notes or '—' }}</td>
+                        <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1">
+                            <button type="button"
+                                onclick='openEditExpense({{ e.id }}, {{ e.title|tojson }}, {{ e.category|tojson }}, {{ e.amount }}, {{ e.expense_date|tojson }}, {{ (e.notes or "")|tojson }})'
+                                class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100">
+                                Edit
+                            </button>
+                            <form action="{{ url_for('admin_delete_expense', expense_id=e.id) }}" method="POST" class="inline" onsubmit="return confirm('Delete this expense?');">
+                                <button type="submit" class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 font-semibold">Del</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="px-4 py-10 text-center text-sm text-slate-400">No expenses recorded yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Add Expense Modal -->
+<div id="bulkAddExpenseModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] flex flex-col">
+        <div class="flex items-center justify-between">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Bulk Add Expenses</h3>
+                <p class="text-xs text-slate-500">Add multiple expense rows at once. Blank rows are skipped automatically.</p>
+            </div>
+            <button type="button" onclick="closeModal('bulkAddExpenseModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+
+        <form action="{{ url_for('admin_bulk_add_expenses') }}" method="POST" class="flex-1 flex flex-col overflow-hidden space-y-4">
+            <div class="overflow-y-auto overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left border-collapse min-w-[700px]">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="px-3 py-2.5">Title *</th>
+                            <th class="px-3 py-2.5 w-36">Category</th>
+                            <th class="px-3 py-2.5 w-28">Amount (₹) *</th>
+                            <th class="px-3 py-2.5 w-36">Date</th>
+                            <th class="px-3 py-2.5">Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bulkExpenseRows" class="divide-y divide-slate-100 text-xs">
+                        {% for _ in range(5) %}
+                        <tr>
+                            <td class="p-2"><input type="text" name="title[]" placeholder="e.g., Fresh Chicken" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2">
+                                <select name="category[]" class="w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                    <option value="Ingredients">Ingredients</option>
+                                    <option value="Packaging">Packaging</option>
+                                    <option value="Cooking & Fuel">Cooking &amp; Fuel</option>
+                                    <option value="Transport">Transport</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </td>
+                            <td class="p-2"><input type="number" step="0.01" min="0" name="amount[]" placeholder="0.00" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="date" name="expense_date[]" value="{{ today_str }}" class="w-full px-2 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="notes[]" placeholder="Optional" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button type="button" onclick="addMoreBulkExpenseRows(3)" class="px-4 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    + Add 3 More Rows
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeModal('bulkAddExpenseModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Save All Expenses</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Add Expense Modal -->
+<div id="addExpenseModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Add Expense</h3>
+            <button type="button" onclick="closeModal('addExpenseModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+        <form action="{{ url_for('admin_add_expense') }}" method="POST" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Expense Title *</label>
+                <input type="text" name="title" required placeholder="e.g., Fresh Chicken 40 kg" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+                    <select name="category" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Ingredients">Ingredients</option>
+                        <option value="Packaging">Packaging</option>
+                        <option value="Cooking & Fuel">Cooking &amp; Fuel</option>
+                        <option value="Transport">Transport</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Amount (₹) *</label>
+                    <input type="number" step="0.01" min="0" name="amount" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+                <input type="date" name="expense_date" value="{{ today_str }}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+                <input type="text" name="notes" placeholder="Optional details" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('addExpenseModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Add Expense</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Expense Modal -->
+<div id="editExpenseModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Edit Expense</h3>
+            <button type="button" onclick="closeModal('editExpenseModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+        <form id="editExpenseForm" method="POST" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Expense Title *</label>
+                <input type="text" name="title" id="ee_title" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+                    <select name="category" id="ee_cat" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Ingredients">Ingredients</option>
+                        <option value="Packaging">Packaging</option>
+                        <option value="Cooking & Fuel">Cooking &amp; Fuel</option>
+                        <option value="Transport">Transport</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Amount (₹) *</label>
+                    <input type="number" step="0.01" min="0" name="amount" id="ee_amount" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+                <input type="date" name="expense_date" id="ee_date" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+                <input type="text" name="notes" id="ee_notes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('editExpenseModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openEditExpense(id, title, cat, amount, dateStr, notes) {
+    document.getElementById('editExpenseForm').action = `/admin/expenses/${id}/edit`;
+    document.getElementById('ee_title').value = title;
+    document.getElementById('ee_cat').value = cat;
+    document.getElementById('ee_amount').value = amount;
+    document.getElementById('ee_date').value = dateStr;
+    document.getElementById('ee_notes').value = notes;
+    openModal('editExpenseModal');
+}
+
+function addMoreBulkExpenseRows(count) {
+    const tbody = document.getElementById('bulkExpenseRows');
+    const firstRow = tbody.querySelector('tr');
+    if (!firstRow) return;
+    for (let i = 0; i < count; i++) {
+        const clone = firstRow.cloneNode(true);
+        clone.querySelectorAll('input').forEach((inp) => {
+            if (inp.type !== 'date') inp.value = '';
+        });
+        tbody.appendChild(clone);
+    }
+}
+</script>
+{% endblock %}

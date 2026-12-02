@@ -1,0 +1,1811 @@
+import csv
+import io
+import os
+import re
+import secrets
+import smtplib
+from datetime import datetime, timedelta
+from email.message import EmailMessage
+from functools import wraps
+
+from dotenv import load_dotenv
+from werkzeug.security import check_password_hash, generate_password_hash
+from flask import (
+    Flask,
+    Response,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+
+from database import get_db, get_settings, init_db
+
+load_dotenv()
+
+app = Flask(__name__)
+app.secret_key = os.getenv("SECRET_KEY", "dev-biriyani-challenge-secret-key")
+
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "biriyani2026")
+
+MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.gmail.com")
+MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
+MAIL_USERNAME = os.getenv("MAIL_USERNAME", "").strip()
+MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "").strip()
+
+# Initialize SQLite database & seed sample data on startup
+init_db()
+
+
+# ---------------------------------------------------------------------------
+# Helpers & Decorators
+# ---------------------------------------------------------------------------
+def send_otp_email(to_email: str, otp_code: str, event_name: str) -> tuple[bool, str]:
+    """
+    Send a 6-digit OTP via Gmail SMTP.
+    Falls back to printing the OTP in the terminal if SMTP is not configured.
+    Returns (sent_via_smtp: bool, message: str).
+    """
+    load_dotenv(override=True)
+    mail_server = os.getenv("MAIL_SERVER", "smtp.gmail.com")
+    mail_port = int(os.getenv("MAIL_PORT", "587"))
+    mail_user = os.getenv("MAIL_USERNAME", "").strip()
+    mail_pass = os.getenv("MAIL_PASSWORD", "").strip()
+
+    if not mail_user or not mail_pass or "your-email" in mail_user or "your-16-char" in mail_pass:
+        print("\n" + "=" * 60)
+        print(f"[DEV MODE - OTP] Email: {to_email} | OTP Code: {otp_code}")
+        print("=" * 60 + "\n")
+        return False, "SMTP not configured — OTP printed in server terminal for testing."
+
+    msg = EmailMessage()
+    msg["Subject"] = f"{otp_code} is your OTP for {event_name}"
+    msg["From"] = mail_user
+    msg["To"] = to_email
+    msg.set_content(
+        f"Hello Volunteer,\n\n"
+        f"Your 6-digit verification code for {event_name} is:\n\n"
+        f"    {otp_code}\n\n"
+        f"This code is valid for 10 minutes. Do not share it with anyone.\n\n"
+        f"Thank you for supporting the College Biriyani Challenge!"
+    )
+
+    try:
+        with smtplib.SMTP(mail_server, mail_port, timeout=15) as server:
+            server.starttls()
+            server.login(mail_user, mail_pass)
+            server.send_message(msg)
+        return True, f"A 6-digit OTP has been sent to {to_email}."
+    except Exception as exc:
+        print("\n" + "=" * 60)
+        print(f"[SMTP FALLBACK - OTP] Failed to send email ({exc}).")
+        print(f"[DEV MODE - OTP] Email: {to_email} | OTP Code: {otp_code}")
+        print("=" * 60 + "\n")
+        return False, f"Could not send email via SMTP ({exc}). Check terminal for OTP."
+
+
+def volunteer_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user_id = session.get("user_id")
+        if not user_id:
+            flash("Please log in with your Gmail OTP to access the Volunteer Portal.", "warning")
+            return redirect(url_for("user_login"))
+        conn = get_db()
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        conn.close()
+        if not user:
+            session.pop("user_id", None)
+            flash("Account not found. Please log in again.", "error")
+            return redirect(url_for("user_login"))
+        if not user["is_active"]:
+            session.pop("user_id", None)
+            flash("Your volunteer account has been blocked by the admin.", "error")
+            return redirect(url_for("user_login"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("is_admin"):
+            flash("Please log in as Admin to access the Admin Panel.", "warning")
+            return redirect(url_for("admin_login"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+@app.context_processor
+def inject_globals():
+    settings = get_settings()
+    return {
+        "site_settings": settings,
+        "current_year": datetime.now().year,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 1. Public Page
+# ---------------------------------------------------------------------------
+@app.route("/")
+def index():
+    conn = get_db()
+    settings = get_settings(conn)
+
+    order_stats = conn.execute(
+        """
+        SELECT
+            COUNT(*) AS total_orders,
+            COALESCE(SUM(quantity), 0) AS total_packets,
+            COALESCE(SUM(total_amount), 0) AS total_revenue,
+            COALESCE(SUM(CASE WHEN payment_status = 'Paid' THEN total_amount ELSE 0 END), 0) AS paid_revenue
+        FROM orders
+        """
+    ).fetchone()
+
+    total_packets = int(order_stats["total_packets"] or 0)
+    target_orders = max(1, int(settings["target_orders"] or 1))
+    progress_pct = round((total_packets / target_orders) * 100, 1)
+    progress_bar_pct = min(100, progress_pct)
+    remaining_orders = max(0, target_orders - total_packets)
+
+    expenses = conn.execute(
+        "SELECT * FROM expenses ORDER BY expense_date DESC, id DESC"
+    ).fetchall()
+    total_expenses = sum(float(e["amount"]) for e in expenses)
+
+    donations = conn.execute(
+        "SELECT * FROM donations ORDER BY donation_type ASC, id DESC"
+    ).fetchall()
+    in_kind_donations = [d for d in donations if d["donation_type"] == "In-Kind"]
+    cash_donations = [d for d in donations if d["donation_type"] == "Cash"]
+    total_cash_donations = sum(float(d["quantity"]) for d in cash_donations)
+
+    # Specific items: Current Received vs Expected Target
+    preset_rows = conn.execute(
+        """
+        SELECT pi.id, pi.name, pi.default_unit, pi.expected_qty,
+               COALESCE(SUM(CASE WHEN d.donation_type = 'In-Kind' THEN d.quantity ELSE 0 END), 0) AS received_qty
+        FROM donation_items pi
+        LEFT JOIN donations d ON LOWER(d.item_name) = LOWER(pi.name)
+        GROUP BY pi.id
+        ORDER BY pi.id ASC
+        """
+    ).fetchall()
+
+    specific_items_progress = []
+    for row in preset_rows:
+        received = float(row["received_qty"] or 0)
+        expected = float(row["expected_qty"] or 0)
+        remaining = max(0.0, expected - received)
+        pct = round((received / expected) * 100, 1) if expected > 0 else (100.0 if received > 0 else 0.0)
+        specific_items_progress.append({
+            "name": row["name"],
+            "unit": row["default_unit"],
+            "received": received,
+            "expected": expected,
+            "remaining": remaining,
+            "pct": pct,
+            "bar_pct": min(100.0, pct),
+        })
+
+    conn.close()
+
+    return render_template(
+        "index.html",
+        settings=settings,
+        order_stats=order_stats,
+        total_packets=total_packets,
+        target_orders=target_orders,
+        progress_pct=progress_pct,
+        progress_bar_pct=progress_bar_pct,
+        remaining_orders=remaining_orders,
+        expenses=expenses,
+        total_expenses=total_expenses,
+        in_kind_donations=in_kind_donations,
+        cash_donations=cash_donations,
+        total_cash_donations=total_cash_donations,
+        specific_items_progress=specific_items_progress,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 2. User / Volunteer Authentication (Gmail + 6-digit OTP)
+# ---------------------------------------------------------------------------
+@app.route("/user/login", methods=["GET"])
+def user_login():
+    if session.get("user_id"):
+        return redirect(url_for("user_dashboard"))
+    pending_email = session.get("otp_email")
+    is_new_user = session.get("otp_is_new_user", False)
+    return render_template(
+        "user_login.html",
+        pending_email=pending_email,
+        is_new_user=is_new_user,
+    )
+
+
+@app.route("/user/send-otp", methods=["POST"])
+def user_send_otp():
+    email = (request.form.get("email") or "").strip().lower()
+    if not email or not re.match(r"^[a-zA-Z0-9._%+-]+@(gmail|googlemail)\.com$", email):
+        flash("Please enter a valid Gmail address (e.g., yourname@gmail.com).", "error")
+        return redirect(url_for("user_login"))
+
+    conn = get_db()
+    existing_user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if existing_user and not existing_user["is_active"]:
+        conn.close()
+        flash("This volunteer account has been blocked by the admin.", "error")
+        return redirect(url_for("user_login"))
+
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = (datetime.now() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+
+    # Invalidate previous unused OTPs for this email
+    conn.execute("UPDATE otp_codes SET used = 1 WHERE email = ? AND used = 0", (email,))
+    conn.execute(
+        "INSERT INTO otp_codes (email, otp_code, expires_at) VALUES (?, ?, ?)",
+        (email, otp_code, expires_at),
+    )
+    conn.commit()
+    settings = get_settings(conn)
+    conn.close()
+
+    sent_smtp, msg = send_otp_email(email, otp_code, settings["event_name"])
+    session["otp_email"] = email
+    session["otp_is_new_user"] = existing_user is None
+
+    flash(msg, "success" if sent_smtp else "info")
+    return redirect(url_for("user_login"))
+
+
+@app.route("/user/verify-otp", methods=["POST"])
+def user_verify_otp():
+    email = (session.get("otp_email") or request.form.get("email") or "").strip().lower()
+    otp_input = (request.form.get("otp_code") or "").strip()
+    name = (request.form.get("name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
+    department = (request.form.get("department") or "").strip()
+
+    if not email or not otp_input:
+        flash("Email and 6-digit OTP are required.", "error")
+        return redirect(url_for("user_login"))
+
+    conn = get_db()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    otp_row = conn.execute(
+        """
+        SELECT * FROM otp_codes
+        WHERE email = ? AND otp_code = ? AND used = 0 AND expires_at >= ?
+        ORDER BY id DESC LIMIT 1
+        """,
+        (email, otp_input, now_str),
+    ).fetchone()
+
+    if not otp_row:
+        conn.close()
+        flash("Invalid or expired OTP. Please check the code or request a new one.", "error")
+        return redirect(url_for("user_login"))
+
+    user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if not user:
+        if not name:
+            conn.close()
+            flash("Please enter your full name to complete volunteer registration.", "error")
+            return redirect(url_for("user_login"))
+        cur = conn.execute(
+            "INSERT INTO users (name, email, phone, department, is_active) VALUES (?, ?, ?, ?, 1)",
+            (name, email, phone, department),
+        )
+        user_id = cur.lastrowid
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    elif not user["is_active"]:
+        conn.close()
+        flash("Your volunteer account has been blocked by the admin.", "error")
+        return redirect(url_for("user_login"))
+
+    conn.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (otp_row["id"],))
+    conn.commit()
+    conn.close()
+
+    session.pop("otp_email", None)
+    session.pop("otp_is_new_user", None)
+    session["user_id"] = user["id"]
+    session["user_name"] = user["name"]
+    session["user_email"] = user["email"]
+
+    flash(f"Welcome, {user['name']}! You are now logged in.", "success")
+    return redirect(url_for("user_dashboard"))
+
+
+@app.route("/user/reset-otp", methods=["POST"])
+def user_reset_otp():
+    session.pop("otp_email", None)
+    session.pop("otp_is_new_user", None)
+    return redirect(url_for("user_login"))
+
+
+@app.route("/user/password-login", methods=["POST"])
+def user_password_login():
+    username = (request.form.get("username") or "").strip().lower()
+    password = request.form.get("password") or ""
+
+    if not username or not password:
+        flash("Username and password are required.", "error")
+        return redirect(url_for("user_login"))
+
+    conn = get_db()
+    user = conn.execute(
+        "SELECT * FROM users WHERE LOWER(username) = ?",
+        (username,),
+    ).fetchone()
+    conn.close()
+
+    if not user or not user["password_hash"] or not check_password_hash(user["password_hash"], password):
+        flash("Invalid username or password.", "error")
+        return redirect(url_for("user_login"))
+
+    if not user["is_active"]:
+        flash("Your volunteer account has been blocked by the admin.", "error")
+        return redirect(url_for("user_login"))
+
+    session["user_id"] = user["id"]
+    session["user_name"] = user["name"]
+    session["user_email"] = user["email"]
+    flash(f"Welcome back, {user['name']}!", "success")
+    return redirect(url_for("user_dashboard"))
+
+
+@app.route("/user/register", methods=["POST"])
+def user_register():
+    name = (request.form.get("name") or "").strip()
+    username = (request.form.get("username") or "").strip().lower()
+    password = request.form.get("password") or ""
+    phone = (request.form.get("phone") or "").strip()
+    department = (request.form.get("department") or "").strip()
+    email = (request.form.get("email") or "").strip().lower()
+
+    if not name or not username or not password:
+        flash("Full Name, Username, and Password are required.", "error")
+        return redirect(url_for("user_login", tab="register"))
+
+    if not re.match(r"^[a-z0-9_.-]{3,30}$", username):
+        flash("Username must be 3-30 characters (letters, numbers, _, ., -).", "error")
+        return redirect(url_for("user_login", tab="register"))
+
+    if len(password) < 4:
+        flash("Password must be at least 4 characters.", "error")
+        return redirect(url_for("user_login", tab="register"))
+
+    if not email:
+        email = f"{username}@volunteer.local"
+
+    conn = get_db()
+    existing_u = conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (username,)).fetchone()
+    if existing_u:
+        conn.close()
+        flash("That username is already taken. Please choose another.", "error")
+        return redirect(url_for("user_login", tab="register"))
+
+    existing_e = conn.execute("SELECT id FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
+    if existing_e:
+        conn.close()
+        flash("An account with this email already exists.", "error")
+        return redirect(url_for("user_login", tab="register"))
+
+    cur = conn.execute(
+        """
+        INSERT INTO users (name, email, phone, department, username, password_hash, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, 1)
+        """,
+        (name, email, phone, department, username, generate_password_hash(password)),
+    )
+    user_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+
+    session["user_id"] = user_id
+    session["user_name"] = name
+    session["user_email"] = email
+    flash(f"Account created! Welcome, {name}.", "success")
+    return redirect(url_for("user_dashboard"))
+
+
+@app.route("/user/logout")
+def user_logout():
+    session.pop("user_id", None)
+    session.pop("user_name", None)
+    session.pop("user_email", None)
+    flash("You have been logged out.", "info")
+    return redirect(url_for("user_login"))
+
+
+# ---------------------------------------------------------------------------
+# 2b. User / Volunteer Dashboard & Orders
+# ---------------------------------------------------------------------------
+@app.route("/user")
+@volunteer_required
+def user_dashboard():
+    user_id = session["user_id"]
+    q = (request.args.get("q") or "").strip()
+    payment_filter = (request.args.get("payment_status") or "").strip()
+
+    conn = get_db()
+    settings = get_settings(conn)
+    user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+
+    query = "SELECT * FROM orders WHERE volunteer_id = ?"
+    params = [user_id]
+
+    if q:
+        query += " AND (customer_name LIKE ? OR phone LIKE ? OR place LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q])
+    if payment_filter in ("Paid", "Pending"):
+        query += " AND payment_status = ?"
+        params.append(payment_filter)
+
+    query += " ORDER BY id DESC"
+    orders = conn.execute(query, params).fetchall()
+
+    my_stats = conn.execute(
+        """
+        SELECT
+            COUNT(*) AS order_count,
+            COALESCE(SUM(quantity), 0) AS total_packets,
+            COALESCE(SUM(total_amount), 0) AS total_amount,
+            COALESCE(SUM(CASE WHEN payment_status = 'Paid' THEN quantity ELSE 0 END), 0) AS paid_packets
+        FROM orders
+        WHERE volunteer_id = ?
+        """,
+        (user_id,),
+    ).fetchone()
+    conn.close()
+
+    return render_template(
+        "user_dashboard.html",
+        user=user,
+        settings=settings,
+        orders=orders,
+        my_stats=my_stats,
+        q=q,
+        payment_filter=payment_filter,
+    )
+
+
+@app.route("/user/orders/add", methods=["POST"])
+@volunteer_required
+def user_add_order():
+    customer_name = (request.form.get("customer_name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
+    place = (request.form.get("place") or "").strip()
+    payment_status = request.form.get("payment_status", "Pending")
+    payment_method = request.form.get("payment_method", "Cash")
+    notes = (request.form.get("notes") or "").strip()
+
+    try:
+        quantity = int(request.form.get("quantity", 0))
+    except ValueError:
+        quantity = 0
+
+    if not customer_name or not phone or not place or quantity <= 0:
+        flash("Please fill in Customer Name, Phone, Place, and a valid Quantity (> 0).", "error")
+        return redirect(url_for("user_dashboard"))
+
+    if payment_status not in ("Paid", "Pending"):
+        payment_status = "Pending"
+    if payment_method not in ("Cash", "UPI"):
+        payment_method = "Cash"
+
+    conn = get_db()
+    settings = get_settings(conn)
+    total_amount = quantity * float(settings["packet_price"])
+
+    conn.execute(
+        """
+        INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            session["user_id"],
+            customer_name,
+            phone,
+            quantity,
+            total_amount,
+            place,
+            payment_status,
+            payment_method,
+            notes,
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    flash(f"Order for {customer_name} ({quantity} packets) added successfully!", "success")
+    return redirect(url_for("user_dashboard"))
+
+
+@app.route("/user/orders/<int:order_id>/edit", methods=["POST"])
+@volunteer_required
+def user_edit_order(order_id):
+    customer_name = (request.form.get("customer_name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
+    place = (request.form.get("place") or "").strip()
+    payment_status = request.form.get("payment_status", "Pending")
+    payment_method = request.form.get("payment_method", "Cash")
+    notes = (request.form.get("notes") or "").strip()
+
+    try:
+        quantity = int(request.form.get("quantity", 0))
+    except ValueError:
+        quantity = 0
+
+    if not customer_name or not phone or not place or quantity <= 0:
+        flash("Invalid order details provided.", "error")
+        return redirect(url_for("user_dashboard"))
+
+    conn = get_db()
+    order = conn.execute(
+        "SELECT * FROM orders WHERE id = ? AND volunteer_id = ?",
+        (order_id, session["user_id"]),
+    ).fetchone()
+    if not order:
+        conn.close()
+        flash("Order not found or you do not have permission to edit it.", "error")
+        return redirect(url_for("user_dashboard"))
+
+    settings = get_settings(conn)
+    total_amount = quantity * float(settings["packet_price"])
+
+    conn.execute(
+        """
+        UPDATE orders
+        SET customer_name = ?, phone = ?, quantity = ?, total_amount = ?, place = ?,
+            payment_status = ?, payment_method = ?, notes = ?
+        WHERE id = ? AND volunteer_id = ?
+        """,
+        (
+            customer_name,
+            phone,
+            quantity,
+            total_amount,
+            place,
+            payment_status if payment_status in ("Paid", "Pending") else "Pending",
+            payment_method if payment_method in ("Cash", "UPI") else "Cash",
+            notes,
+            order_id,
+            session["user_id"],
+        ),
+    )
+    conn.commit()
+    conn.close()
+    flash(f"Order #{order_id} updated.", "success")
+    return redirect(url_for("user_dashboard"))
+
+
+@app.route("/user/orders/<int:order_id>/toggle-payment", methods=["POST"])
+@volunteer_required
+def user_toggle_payment(order_id):
+    conn = get_db()
+    order = conn.execute(
+        "SELECT * FROM orders WHERE id = ? AND volunteer_id = ?",
+        (order_id, session["user_id"]),
+    ).fetchone()
+    if not order:
+        conn.close()
+        flash("Order not found.", "error")
+        return redirect(url_for("user_dashboard"))
+
+    new_status = "Paid" if order["payment_status"] == "Pending" else "Pending"
+    conn.execute("UPDATE orders SET payment_status = ? WHERE id = ?", (new_status, order_id))
+    conn.commit()
+    conn.close()
+    flash(f"Order #{order_id} marked as {new_status}.", "success")
+    return redirect(url_for("user_dashboard"))
+
+
+@app.route("/user/orders/bulk-add", methods=["POST"])
+@volunteer_required
+def user_bulk_add_orders():
+    names = request.form.getlist("customer_name[]")
+    phones = request.form.getlist("phone[]")
+    quantities = request.form.getlist("quantity[]")
+    places = request.form.getlist("place[]")
+    p_statuses = request.form.getlist("payment_status[]")
+    p_methods = request.form.getlist("payment_method[]")
+    notes_list = request.form.getlist("notes[]")
+
+    conn = get_db()
+    settings = get_settings(conn)
+    packet_price = float(settings["packet_price"])
+
+    added_count = 0
+    total_packets = 0
+    for idx in range(len(names)):
+        c_name = (names[idx] or "").strip()
+        c_phone = (phones[idx] if idx < len(phones) else "").strip()
+        c_place = (places[idx] if idx < len(places) else "").strip()
+        c_notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
+        p_status = p_statuses[idx] if idx < len(p_statuses) else "Pending"
+        p_method = p_methods[idx] if idx < len(p_methods) else "Cash"
+
+        if not c_name and not c_phone and not c_place:
+            continue
+
+        try:
+            qty = int(quantities[idx] if idx < len(quantities) else 0)
+        except ValueError:
+            qty = 0
+
+        if not c_name or not c_phone or not c_place or qty <= 0:
+            continue
+
+        if p_status not in ("Paid", "Pending"):
+            p_status = "Pending"
+        if p_method not in ("Cash", "UPI"):
+            p_method = "Cash"
+
+        conn.execute(
+            """
+            INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session["user_id"],
+                c_name,
+                c_phone,
+                qty,
+                qty * packet_price,
+                c_place,
+                p_status,
+                p_method,
+                c_notes,
+            ),
+        )
+        added_count += 1
+        total_packets += qty
+
+    conn.commit()
+    conn.close()
+
+    if added_count == 0:
+        flash("No valid rows found. Please fill Customer Name, Phone, Place, and Quantity (> 0).", "error")
+    else:
+        flash(f"Bulk added {added_count} orders ({total_packets} packets) successfully!", "success")
+    return redirect(url_for("user_dashboard"))
+
+
+@app.route("/user/orders/bulk-payment", methods=["POST"])
+@volunteer_required
+def user_bulk_payment():
+    order_ids = request.form.getlist("order_ids[]")
+    action = request.form.get("bulk_action", "mark_paid_cash")
+
+    valid_ids = []
+    for oid in order_ids:
+        try:
+            valid_ids.append(int(oid))
+        except ValueError:
+            pass
+
+    if not valid_ids:
+        flash("Please tick at least one order to update.", "warning")
+        return redirect(url_for("user_dashboard"))
+
+    placeholders = ",".join(["?"] * len(valid_ids))
+    conn = get_db()
+
+    if action == "mark_paid_cash":
+        cur = conn.execute(
+            f"UPDATE orders SET payment_status = 'Paid', payment_method = 'Cash' WHERE id IN ({placeholders}) AND volunteer_id = ?",
+            valid_ids + [session["user_id"]],
+        )
+        msg = f"{cur.rowcount} order(s) marked as Paid (Cash)."
+    elif action == "mark_paid_upi":
+        cur = conn.execute(
+            f"UPDATE orders SET payment_status = 'Paid', payment_method = 'UPI' WHERE id IN ({placeholders}) AND volunteer_id = ?",
+            valid_ids + [session["user_id"]],
+        )
+        msg = f"{cur.rowcount} order(s) marked as Paid (UPI)."
+    else:
+        cur = conn.execute(
+            f"UPDATE orders SET payment_status = 'Pending' WHERE id IN ({placeholders}) AND volunteer_id = ?",
+            valid_ids + [session["user_id"]],
+        )
+        msg = f"{cur.rowcount} order(s) marked as Pending."
+
+    conn.commit()
+    conn.close()
+    flash(msg, "success")
+    return redirect(url_for("user_dashboard"))
+
+
+# ---------------------------------------------------------------------------
+# 3. Admin Authentication
+# ---------------------------------------------------------------------------
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if session.get("is_admin"):
+        return redirect(url_for("admin_dashboard"))
+
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
+            session["is_admin"] = True
+            session["admin_username"] = username
+            flash("Welcome to the Admin Panel.", "success")
+            return redirect(url_for("admin_dashboard"))
+        flash("Invalid admin username or password.", "error")
+
+    return render_template("admin_login.html")
+
+
+@app.route("/admin/logout")
+def admin_logout():
+    session.pop("is_admin", None)
+    session.pop("admin_username", None)
+    flash("Logged out of Admin Panel.", "info")
+    return redirect(url_for("admin_login"))
+
+
+# ---------------------------------------------------------------------------
+# 3b. Admin Dashboard Overview
+# ---------------------------------------------------------------------------
+@app.route("/admin")
+@admin_required
+def admin_dashboard():
+    conn = get_db()
+    settings = get_settings(conn)
+
+    order_stats = conn.execute(
+        """
+        SELECT
+            COUNT(*) AS total_orders,
+            COALESCE(SUM(quantity), 0) AS total_packets,
+            COALESCE(SUM(total_amount), 0) AS total_revenue,
+            COALESCE(SUM(CASE WHEN payment_status = 'Paid' THEN total_amount ELSE 0 END), 0) AS paid_revenue,
+            COALESCE(SUM(CASE WHEN delivery_status = 'Delivered' THEN quantity ELSE 0 END), 0) AS delivered_packets
+        FROM orders
+        """
+    ).fetchone()
+
+    total_expenses = float(
+        conn.execute("SELECT COALESCE(SUM(amount), 0) FROM expenses").fetchone()[0]
+    )
+    total_cash_donations = float(
+        conn.execute(
+            "SELECT COALESCE(SUM(quantity), 0) FROM donations WHERE donation_type = 'Cash'"
+        ).fetchone()[0]
+    )
+    in_kind_count = conn.execute(
+        "SELECT COUNT(*) FROM donations WHERE donation_type = 'In-Kind'"
+    ).fetchone()[0]
+    active_volunteers = conn.execute(
+        "SELECT COUNT(*) FROM users WHERE is_active = 1"
+    ).fetchone()[0]
+
+    total_packets = int(order_stats["total_packets"] or 0)
+    target_orders = max(1, int(settings["target_orders"] or 1))
+    progress_pct = min(100, round((total_packets / target_orders) * 100))
+
+    # Top volunteers for Team Collaboration / Leaderboard card
+    top_volunteers = conn.execute(
+        """
+        SELECT u.id, u.name, u.department, u.is_active,
+               COUNT(o.id) AS order_count,
+               COALESCE(SUM(o.quantity), 0) AS total_packets
+        FROM users u
+        LEFT JOIN orders o ON u.id = o.volunteer_id
+        GROUP BY u.id
+        ORDER BY total_packets DESC, u.name ASC
+        LIMIT 5
+        """
+    ).fetchall()
+
+    # Recent orders for list card
+    recent_orders = conn.execute(
+        """
+        SELECT o.*, COALESCE(u.name, 'Direct / Admin') AS volunteer_name
+        FROM orders o
+        LEFT JOIN users u ON o.volunteer_id = u.id
+        ORDER BY o.id DESC
+        LIMIT 5
+        """
+    ).fetchall()
+
+    # Daily packets for the last 7 days (Order Analytics bar chart)
+    daily_rows = conn.execute(
+        """
+        SELECT DATE(created_at) AS order_day, COALESCE(SUM(quantity), 0) AS packets
+        FROM orders
+        GROUP BY DATE(created_at)
+        ORDER BY order_day DESC
+        LIMIT 7
+        """
+    ).fetchall()
+    daily_map = {r["order_day"]: int(r["packets"]) for r in daily_rows}
+
+    chart_days = []
+    max_day_packets = 1
+    for i in range(6, -1, -1):
+        d = datetime.now() - timedelta(days=i)
+        d_str = d.strftime("%Y-%m-%d")
+        val = daily_map.get(d_str, 0)
+        if val > max_day_packets:
+            max_day_packets = val
+        chart_days.append({"label": d.strftime("%a")[0], "full_day": d.strftime("%b %d"), "packets": val})
+
+    for item in chart_days:
+        item["height_pct"] = max(18, round((item["packets"] / max_day_packets) * 100)) if item["packets"] > 0 else 22
+
+    conn.close()
+
+    return render_template(
+        "admin_dashboard.html",
+        active_page="dashboard",
+        settings=settings,
+        order_stats=order_stats,
+        total_packets=total_packets,
+        target_orders=target_orders,
+        progress_pct=progress_pct,
+        total_expenses=total_expenses,
+        total_cash_donations=total_cash_donations,
+        in_kind_count=in_kind_count,
+        active_volunteers=active_volunteers,
+        top_volunteers=top_volunteers,
+        recent_orders=recent_orders,
+        chart_days=chart_days,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3c. Admin Orders Management + CSV Export
+# ---------------------------------------------------------------------------
+def _build_orders_query(args):
+    q = (args.get("q") or "").strip()
+    volunteer_id = (args.get("volunteer_id") or "").strip()
+    payment_status = (args.get("payment_status") or "").strip()
+    delivery_status = (args.get("delivery_status") or "").strip()
+    place = (args.get("place") or "").strip()
+
+    query = """
+        SELECT o.*, COALESCE(u.name, 'Direct / Admin') AS volunteer_name
+        FROM orders o
+        LEFT JOIN users u ON o.volunteer_id = u.id
+        WHERE 1=1
+    """
+    params = []
+    if q:
+        query += " AND (o.customer_name LIKE ? OR o.phone LIKE ? OR o.place LIKE ? OR u.name LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q, like_q])
+    if volunteer_id:
+        if volunteer_id == "admin":
+            query += " AND o.volunteer_id IS NULL"
+        else:
+            query += " AND o.volunteer_id = ?"
+            params.append(volunteer_id)
+    if payment_status in ("Paid", "Pending"):
+        query += " AND o.payment_status = ?"
+        params.append(payment_status)
+    if delivery_status in ("Pending", "Delivered"):
+        query += " AND o.delivery_status = ?"
+        params.append(delivery_status)
+    if place:
+        query += " AND o.place = ?"
+        params.append(place)
+
+    query += " ORDER BY o.id DESC"
+    return query, params, {
+        "q": q,
+        "volunteer_id": volunteer_id,
+        "payment_status": payment_status,
+        "delivery_status": delivery_status,
+        "place": place,
+    }
+
+
+@app.route("/admin/orders")
+@admin_required
+def admin_orders():
+    conn = get_db()
+    settings = get_settings(conn)
+    query, params, filters = _build_orders_query(request.args)
+    orders = conn.execute(query, params).fetchall()
+
+    volunteers = conn.execute("SELECT id, name FROM users ORDER BY name ASC").fetchall()
+    places = [
+        r["place"]
+        for r in conn.execute("SELECT DISTINCT place FROM orders ORDER BY place ASC").fetchall()
+    ]
+
+    summary = {
+        "count": len(orders),
+        "packets": sum(int(o["quantity"]) for o in orders),
+        "revenue": sum(float(o["total_amount"]) for o in orders),
+        "paid": sum(float(o["total_amount"]) for o in orders if o["payment_status"] == "Paid"),
+    }
+    conn.close()
+
+    return render_template(
+        "admin_orders.html",
+        active_page="orders",
+        settings=settings,
+        orders=orders,
+        volunteers=volunteers,
+        places=places,
+        filters=filters,
+        summary=summary,
+    )
+
+
+@app.route("/admin/orders/add", methods=["POST"])
+@admin_required
+def admin_add_order():
+    customer_name = (request.form.get("customer_name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
+    place = (request.form.get("place") or "").strip()
+    volunteer_id = request.form.get("volunteer_id") or None
+    payment_status = request.form.get("payment_status", "Pending")
+    payment_method = request.form.get("payment_method", "Cash")
+    delivery_status = request.form.get("delivery_status", "Pending")
+    notes = (request.form.get("notes") or "").strip()
+
+    try:
+        quantity = int(request.form.get("quantity", 0))
+    except ValueError:
+        quantity = 0
+
+    if not customer_name or not phone or not place or quantity <= 0:
+        flash("Customer Name, Phone, Place, and valid Quantity (> 0) are required.", "error")
+        return redirect(url_for("admin_orders"))
+
+    if volunteer_id == "" or volunteer_id == "admin":
+        volunteer_id = None
+
+    conn = get_db()
+    settings = get_settings(conn)
+    total_amount = quantity * float(settings["packet_price"])
+
+    conn.execute(
+        """
+        INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            volunteer_id,
+            customer_name,
+            phone,
+            quantity,
+            total_amount,
+            place,
+            payment_status if payment_status in ("Paid", "Pending") else "Pending",
+            payment_method if payment_method in ("Cash", "UPI") else "Cash",
+            delivery_status if delivery_status in ("Pending", "Delivered") else "Pending",
+            notes,
+        ),
+    )
+    conn.commit()
+    conn.close()
+    flash(f"Order for {customer_name} added.", "success")
+    return redirect(url_for("admin_orders"))
+
+
+@app.route("/admin/orders/<int:order_id>/edit", methods=["POST"])
+@admin_required
+def admin_edit_order(order_id):
+    customer_name = (request.form.get("customer_name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
+    place = (request.form.get("place") or "").strip()
+    volunteer_id = request.form.get("volunteer_id") or None
+    payment_status = request.form.get("payment_status", "Pending")
+    payment_method = request.form.get("payment_method", "Cash")
+    delivery_status = request.form.get("delivery_status", "Pending")
+    notes = (request.form.get("notes") or "").strip()
+
+    try:
+        quantity = int(request.form.get("quantity", 0))
+    except ValueError:
+        quantity = 0
+
+    if not customer_name or not phone or not place or quantity <= 0:
+        flash("Please provide valid order fields.", "error")
+        return redirect(url_for("admin_orders"))
+
+    if volunteer_id == "" or volunteer_id == "admin":
+        volunteer_id = None
+
+    conn = get_db()
+    settings = get_settings(conn)
+    total_amount = quantity * float(settings["packet_price"])
+
+    conn.execute(
+        """
+        UPDATE orders
+        SET volunteer_id = ?, customer_name = ?, phone = ?, quantity = ?, total_amount = ?,
+            place = ?, payment_status = ?, payment_method = ?, delivery_status = ?, notes = ?
+        WHERE id = ?
+        """,
+        (
+            volunteer_id,
+            customer_name,
+            phone,
+            quantity,
+            total_amount,
+            place,
+            payment_status if payment_status in ("Paid", "Pending") else "Pending",
+            payment_method if payment_method in ("Cash", "UPI") else "Cash",
+            delivery_status if delivery_status in ("Pending", "Delivered") else "Pending",
+            notes,
+            order_id,
+        ),
+    )
+    conn.commit()
+    conn.close()
+    flash(f"Order #{order_id} updated.", "success")
+    return redirect(url_for("admin_orders"))
+
+
+@app.route("/admin/orders/<int:order_id>/quick-status", methods=["POST"])
+@admin_required
+def admin_quick_status(order_id):
+    action = request.form.get("action")
+    conn = get_db()
+    if action == "mark_paid":
+        conn.execute("UPDATE orders SET payment_status = 'Paid' WHERE id = ?", (order_id,))
+        flash(f"Order #{order_id} marked as Paid.", "success")
+    elif action == "mark_delivered":
+        conn.execute("UPDATE orders SET delivery_status = 'Delivered' WHERE id = ?", (order_id,))
+        flash(f"Order #{order_id} marked as Delivered.", "success")
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin_orders"))
+
+
+@app.route("/admin/orders/<int:order_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_order(order_id):
+    conn = get_db()
+    conn.execute("DELETE FROM orders WHERE id = ?", (order_id,))
+    conn.commit()
+    conn.close()
+    flash(f"Order #{order_id} deleted.", "info")
+    return redirect(url_for("admin_orders"))
+
+
+@app.route("/admin/orders/bulk-add", methods=["POST"])
+@admin_required
+def admin_bulk_add_orders():
+    names = request.form.getlist("customer_name[]")
+    phones = request.form.getlist("phone[]")
+    quantities = request.form.getlist("quantity[]")
+    places = request.form.getlist("place[]")
+    volunteer_ids = request.form.getlist("volunteer_id[]")
+    p_statuses = request.form.getlist("payment_status[]")
+    p_methods = request.form.getlist("payment_method[]")
+    notes_list = request.form.getlist("notes[]")
+
+    conn = get_db()
+    settings = get_settings(conn)
+    packet_price = float(settings["packet_price"])
+
+    added_count = 0
+    total_packets = 0
+    for idx in range(len(names)):
+        c_name = (names[idx] or "").strip()
+        c_phone = (phones[idx] if idx < len(phones) else "").strip()
+        c_place = (places[idx] if idx < len(places) else "").strip()
+        c_notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
+        vol_raw = (volunteer_ids[idx] if idx < len(volunteer_ids) else "").strip()
+        p_status = p_statuses[idx] if idx < len(p_statuses) else "Pending"
+        p_method = p_methods[idx] if idx < len(p_methods) else "Cash"
+
+        if not c_name and not c_phone and not c_place:
+            continue
+
+        try:
+            qty = int(quantities[idx] if idx < len(quantities) else 0)
+        except ValueError:
+            qty = 0
+
+        if not c_name or not c_phone or not c_place or qty <= 0:
+            continue
+
+        vol_id = None if (not vol_raw or vol_raw == "admin") else vol_raw
+        if p_status not in ("Paid", "Pending"):
+            p_status = "Pending"
+        if p_method not in ("Cash", "UPI"):
+            p_method = "Cash"
+
+        conn.execute(
+            """
+            INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (vol_id, c_name, c_phone, qty, qty * packet_price, c_place, p_status, p_method, c_notes),
+        )
+        added_count += 1
+        total_packets += qty
+
+    conn.commit()
+    conn.close()
+
+    if added_count == 0:
+        flash("No valid rows found. Please fill Customer Name, Phone, Place, and Quantity (> 0).", "error")
+    else:
+        flash(f"Bulk added {added_count} orders ({total_packets} packets).", "success")
+    return redirect(url_for("admin_orders"))
+
+
+@app.route("/admin/orders/bulk-action", methods=["POST"])
+@admin_required
+def admin_bulk_action_orders():
+    order_ids = request.form.getlist("order_ids[]")
+    action = request.form.get("bulk_action", "mark_paid_cash")
+
+    valid_ids = []
+    for oid in order_ids:
+        try:
+            valid_ids.append(int(oid))
+        except ValueError:
+            pass
+
+    if not valid_ids:
+        flash("Please tick at least one order.", "warning")
+        return redirect(url_for("admin_orders"))
+
+    placeholders = ",".join(["?"] * len(valid_ids))
+    conn = get_db()
+
+    if action == "mark_paid_cash":
+        cur = conn.execute(
+            f"UPDATE orders SET payment_status = 'Paid', payment_method = 'Cash' WHERE id IN ({placeholders})",
+            valid_ids,
+        )
+        msg = f"{cur.rowcount} order(s) marked as Paid (Cash)."
+    elif action == "mark_paid_upi":
+        cur = conn.execute(
+            f"UPDATE orders SET payment_status = 'Paid', payment_method = 'UPI' WHERE id IN ({placeholders})",
+            valid_ids,
+        )
+        msg = f"{cur.rowcount} order(s) marked as Paid (UPI)."
+    elif action == "mark_delivered":
+        cur = conn.execute(
+            f"UPDATE orders SET delivery_status = 'Delivered' WHERE id IN ({placeholders})",
+            valid_ids,
+        )
+        msg = f"{cur.rowcount} order(s) marked as Delivered."
+    elif action == "delete":
+        cur = conn.execute(f"DELETE FROM orders WHERE id IN ({placeholders})", valid_ids)
+        msg = f"{cur.rowcount} order(s) deleted."
+    else:
+        cur = conn.execute(
+            f"UPDATE orders SET payment_status = 'Pending' WHERE id IN ({placeholders})",
+            valid_ids,
+        )
+        msg = f"{cur.rowcount} order(s) marked as Pending."
+
+    conn.commit()
+    conn.close()
+    flash(msg, "success")
+    return redirect(url_for("admin_orders"))
+
+
+@app.route("/admin/orders/export")
+@admin_required
+def admin_export_orders():
+    conn = get_db()
+    query, params, _ = _build_orders_query(request.args)
+    orders = conn.execute(query, params).fetchall()
+    conn.close()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "Order ID",
+            "Customer Name",
+            "Phone",
+            "Packets",
+            "Total Amount (INR)",
+            "Place / Address",
+            "Payment Status",
+            "Payment Method",
+            "Delivery Status",
+            "Volunteer",
+            "Notes",
+            "Created At",
+        ]
+    )
+    for o in orders:
+        writer.writerow(
+            [
+                o["id"],
+                o["customer_name"],
+                o["phone"],
+                o["quantity"],
+                f"{float(o['total_amount']):.2f}",
+                o["place"],
+                o["payment_status"],
+                o["payment_method"],
+                o["delivery_status"],
+                o["volunteer_name"],
+                o["notes"] or "",
+                o["created_at"],
+            ]
+        )
+
+    csv_bytes = ("\ufeff" + output.getvalue()).encode("utf-8")
+    filename = f"biriyani_orders_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
+    return Response(
+        csv_bytes,
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3d. Admin Expenses Management
+# ---------------------------------------------------------------------------
+@app.route("/admin/expenses")
+@admin_required
+def admin_expenses():
+    conn = get_db()
+    expenses = conn.execute(
+        "SELECT * FROM expenses ORDER BY expense_date DESC, id DESC"
+    ).fetchall()
+    total_expenses = sum(float(e["amount"]) for e in expenses)
+
+    category_rows = conn.execute(
+        "SELECT category, SUM(amount) AS total FROM expenses GROUP BY category ORDER BY total DESC"
+    ).fetchall()
+    conn.close()
+
+    return render_template(
+        "admin_expenses.html",
+        active_page="expenses",
+        expenses=expenses,
+        total_expenses=total_expenses,
+        category_rows=category_rows,
+        today_str=datetime.now().strftime("%Y-%m-%d"),
+    )
+
+
+@app.route("/admin/expenses/add", methods=["POST"])
+@admin_required
+def admin_add_expense():
+    title = (request.form.get("title") or "").strip()
+    category = (request.form.get("category") or "Ingredients").strip()
+    expense_date = (request.form.get("expense_date") or datetime.now().strftime("%Y-%m-%d")).strip()
+    notes = (request.form.get("notes") or "").strip()
+
+    try:
+        amount = float(request.form.get("amount", -1))
+    except ValueError:
+        amount = -1
+
+    if not title or amount < 0:
+        flash("Expense title and a valid non-negative amount are required.", "error")
+        return redirect(url_for("admin_expenses"))
+
+    conn = get_db()
+    conn.execute(
+        "INSERT INTO expenses (title, category, amount, expense_date, notes) VALUES (?, ?, ?, ?, ?)",
+        (title, category, amount, expense_date, notes),
+    )
+    conn.commit()
+    conn.close()
+    flash(f"Expense '{title}' added.", "success")
+    return redirect(url_for("admin_expenses"))
+
+
+@app.route("/admin/expenses/<int:expense_id>/edit", methods=["POST"])
+@admin_required
+def admin_edit_expense(expense_id):
+    title = (request.form.get("title") or "").strip()
+    category = (request.form.get("category") or "Ingredients").strip()
+    expense_date = (request.form.get("expense_date") or datetime.now().strftime("%Y-%m-%d")).strip()
+    notes = (request.form.get("notes") or "").strip()
+
+    try:
+        amount = float(request.form.get("amount", -1))
+    except ValueError:
+        amount = -1
+
+    if not title or amount < 0:
+        flash("Invalid expense details.", "error")
+        return redirect(url_for("admin_expenses"))
+
+    conn = get_db()
+    conn.execute(
+        "UPDATE expenses SET title = ?, category = ?, amount = ?, expense_date = ?, notes = ? WHERE id = ?",
+        (title, category, amount, expense_date, notes, expense_id),
+    )
+    conn.commit()
+    conn.close()
+    flash("Expense updated.", "success")
+    return redirect(url_for("admin_expenses"))
+
+
+@app.route("/admin/expenses/<int:expense_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_expense(expense_id):
+    conn = get_db()
+    conn.execute("DELETE FROM expenses WHERE id = ?", (expense_id,))
+    conn.commit()
+    conn.close()
+    flash("Expense deleted.", "info")
+    return redirect(url_for("admin_expenses"))
+
+
+@app.route("/admin/expenses/bulk-add", methods=["POST"])
+@admin_required
+def admin_bulk_add_expenses():
+    titles = request.form.getlist("title[]")
+    categories = request.form.getlist("category[]")
+    amounts = request.form.getlist("amount[]")
+    dates = request.form.getlist("expense_date[]")
+    notes_list = request.form.getlist("notes[]")
+
+    default_date = datetime.now().strftime("%Y-%m-%d")
+    conn = get_db()
+    added = 0
+    total_amt = 0.0
+
+    for idx in range(len(titles)):
+        title = (titles[idx] or "").strip()
+        cat = (categories[idx] if idx < len(categories) else "Ingredients").strip()
+        exp_date = (dates[idx] if idx < len(dates) else default_date).strip() or default_date
+        notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
+
+        if not title:
+            continue
+        try:
+            amt = float(amounts[idx] if idx < len(amounts) else -1)
+        except ValueError:
+            amt = -1
+        if amt < 0:
+            continue
+
+        conn.execute(
+            "INSERT INTO expenses (title, category, amount, expense_date, notes) VALUES (?, ?, ?, ?, ?)",
+            (title, cat, amt, exp_date, notes),
+        )
+        added += 1
+        total_amt += amt
+
+    conn.commit()
+    conn.close()
+
+    if added == 0:
+        flash("No valid expense rows found. Enter Title and Amount (>= 0).", "error")
+    else:
+        flash(f"Bulk added {added} expense(s) totaling ₹{total_amt:,.2f}.", "success")
+    return redirect(url_for("admin_expenses"))
+
+
+# ---------------------------------------------------------------------------
+# 3e. Admin Donations Management
+# ---------------------------------------------------------------------------
+@app.route("/admin/donations")
+@admin_required
+def admin_donations():
+    conn = get_db()
+    donations = conn.execute(
+        "SELECT * FROM donations ORDER BY donation_type ASC, id DESC"
+    ).fetchall()
+    preset_items = conn.execute(
+        "SELECT * FROM donation_items ORDER BY name ASC"
+    ).fetchall()
+    in_kind_count = sum(1 for d in donations if d["donation_type"] == "In-Kind")
+    total_cash = sum(float(d["quantity"]) for d in donations if d["donation_type"] == "Cash")
+    conn.close()
+
+    return render_template(
+        "admin_donations.html",
+        active_page="donations",
+        donations=donations,
+        preset_items=preset_items,
+        in_kind_count=in_kind_count,
+        total_cash=total_cash,
+    )
+
+
+@app.route("/admin/donations/bulk-add", methods=["POST"])
+@admin_required
+def admin_bulk_add_donations():
+    d_types = request.form.getlist("donation_type[]")
+    items = request.form.getlist("item_name[]")
+    quantities = request.form.getlist("quantity[]")
+    units = request.form.getlist("unit[]")
+    donors = request.form.getlist("donor_name[]")
+    notes_list = request.form.getlist("notes[]")
+
+    conn = get_db()
+    added = 0
+
+    for idx in range(len(donors)):
+        d_type = d_types[idx] if idx < len(d_types) else "In-Kind"
+        item = (items[idx] if idx < len(items) else "").strip()
+        unit = (units[idx] if idx < len(units) else "kg").strip() or "kg"
+        donor = (donors[idx] or "").strip()
+        notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
+
+        if d_type not in ("In-Kind", "Cash"):
+            d_type = "In-Kind"
+        if d_type == "Cash":
+            unit = "INR"
+            if not item:
+                item = "Cash Contribution"
+
+        if not donor and not item:
+            continue
+
+        try:
+            qty = float(quantities[idx] if idx < len(quantities) else 0)
+        except ValueError:
+            qty = 0
+
+        if not item or not donor or qty <= 0:
+            continue
+
+        conn.execute(
+            "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, notes) VALUES (?, ?, ?, ?, ?, ?)",
+            (d_type, item, qty, unit, donor, notes),
+        )
+        added += 1
+
+    conn.commit()
+    conn.close()
+
+    if added == 0:
+        flash("No valid donation rows found. Enter Item, Donor Name, and Quantity (> 0).", "error")
+    else:
+        flash(f"Bulk added {added} donation(s) successfully!", "success")
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/items/add", methods=["POST"])
+@admin_required
+def admin_add_donation_item():
+    name = (request.form.get("name") or "").strip()
+    default_unit = (request.form.get("default_unit") or "kg").strip() or "kg"
+    try:
+        expected_qty = max(0.0, float(request.form.get("expected_qty", 0) or 0))
+    except ValueError:
+        expected_qty = 0.0
+
+    if not name:
+        flash("Item name is required.", "error")
+        return redirect(url_for("admin_donations"))
+
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO donation_items (name, default_unit, expected_qty) VALUES (?, ?, ?)",
+            (name, default_unit, expected_qty),
+        )
+        conn.commit()
+        flash(f"Preset donation item '{name}' (Expected: {expected_qty:g} {default_unit}) added.", "success")
+    except Exception:
+        flash(f"Item '{name}' already exists in the preset list.", "warning")
+    conn.close()
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/items/<int:item_id>/edit", methods=["POST"])
+@admin_required
+def admin_edit_donation_item(item_id):
+    default_unit = (request.form.get("default_unit") or "kg").strip() or "kg"
+    try:
+        expected_qty = max(0.0, float(request.form.get("expected_qty", 0) or 0))
+    except ValueError:
+        expected_qty = 0.0
+
+    conn = get_db()
+    conn.execute(
+        "UPDATE donation_items SET default_unit = ?, expected_qty = ? WHERE id = ?",
+        (default_unit, expected_qty, item_id),
+    )
+    conn.commit()
+    conn.close()
+    flash("Specific item target updated.", "success")
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/items/<int:item_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_donation_item(item_id):
+    conn = get_db()
+    conn.execute("DELETE FROM donation_items WHERE id = ?", (item_id,))
+    conn.commit()
+    conn.close()
+    flash("Preset donation item removed.", "info")
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/add", methods=["POST"])
+@admin_required
+def admin_add_donation():
+    donation_type = request.form.get("donation_type", "In-Kind")
+    item_name = (request.form.get("item_name") or "").strip()
+    unit = (request.form.get("unit") or "kg").strip()
+    donor_name = (request.form.get("donor_name") or "").strip()
+    notes = (request.form.get("notes") or "").strip()
+
+    try:
+        quantity = float(request.form.get("quantity", 0))
+    except ValueError:
+        quantity = 0
+
+    if donation_type not in ("In-Kind", "Cash"):
+        donation_type = "In-Kind"
+    if donation_type == "Cash" and not item_name:
+        item_name = "Cash Contribution"
+    if donation_type == "Cash":
+        unit = "INR"
+
+    if not item_name or not donor_name or quantity <= 0:
+        flash("Item name, donor name, and quantity (> 0) are required.", "error")
+        return redirect(url_for("admin_donations"))
+
+    conn = get_db()
+    conn.execute(
+        "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, notes) VALUES (?, ?, ?, ?, ?, ?)",
+        (donation_type, item_name, quantity, unit, donor_name, notes),
+    )
+    conn.commit()
+    conn.close()
+    flash(f"Donation '{item_name}' from {donor_name} added.", "success")
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/<int:donation_id>/edit", methods=["POST"])
+@admin_required
+def admin_edit_donation(donation_id):
+    donation_type = request.form.get("donation_type", "In-Kind")
+    item_name = (request.form.get("item_name") or "").strip()
+    unit = (request.form.get("unit") or "kg").strip()
+    donor_name = (request.form.get("donor_name") or "").strip()
+    notes = (request.form.get("notes") or "").strip()
+
+    try:
+        quantity = float(request.form.get("quantity", 0))
+    except ValueError:
+        quantity = 0
+
+    if donation_type == "Cash":
+        unit = "INR"
+        if not item_name:
+            item_name = "Cash Contribution"
+
+    if not item_name or not donor_name or quantity <= 0:
+        flash("Invalid donation details.", "error")
+        return redirect(url_for("admin_donations"))
+
+    conn = get_db()
+    conn.execute(
+        "UPDATE donations SET donation_type = ?, item_name = ?, quantity = ?, unit = ?, donor_name = ?, notes = ? WHERE id = ?",
+        (donation_type, item_name, quantity, unit, donor_name, notes, donation_id),
+    )
+    conn.commit()
+    conn.close()
+    flash("Donation updated.", "success")
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/<int:donation_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_donation(donation_id):
+    conn = get_db()
+    conn.execute("DELETE FROM donations WHERE id = ?", (donation_id,))
+    conn.commit()
+    conn.close()
+    flash("Donation deleted.", "info")
+    return redirect(url_for("admin_donations"))
+
+
+# ---------------------------------------------------------------------------
+# 3f. Admin Volunteer Management
+# ---------------------------------------------------------------------------
+@app.route("/admin/volunteers")
+@admin_required
+def admin_volunteers():
+    conn = get_db()
+    volunteers = conn.execute(
+        """
+        SELECT u.*,
+               COUNT(o.id) AS order_count,
+               COALESCE(SUM(o.quantity), 0) AS total_packets,
+               COALESCE(SUM(o.total_amount), 0) AS total_amount
+        FROM users u
+        LEFT JOIN orders o ON u.id = o.volunteer_id
+        GROUP BY u.id
+        ORDER BY total_packets DESC, u.created_at DESC
+        """
+    ).fetchall()
+    conn.close()
+
+    return render_template(
+        "admin_volunteers.html",
+        active_page="volunteers",
+        volunteers=volunteers,
+    )
+
+
+@app.route("/admin/volunteers/add", methods=["POST"])
+@admin_required
+def admin_add_volunteer():
+    name = (request.form.get("name") or "").strip()
+    username = (request.form.get("username") or "").strip().lower()
+    password = request.form.get("password") or ""
+    phone = (request.form.get("phone") or "").strip()
+    department = (request.form.get("department") or "").strip()
+    email = (request.form.get("email") or "").strip().lower()
+
+    if not name or not username or not password:
+        flash("Name, Username, and Password are required.", "error")
+        return redirect(url_for("admin_volunteers"))
+
+    if not email:
+        email = f"{username}@volunteer.local"
+
+    conn = get_db()
+    if conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (username,)).fetchone():
+        conn.close()
+        flash("Username already exists.", "error")
+        return redirect(url_for("admin_volunteers"))
+
+    conn.execute(
+        """
+        INSERT INTO users (name, email, phone, department, username, password_hash, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, 1)
+        """,
+        (name, email, phone, department, username, generate_password_hash(password)),
+    )
+    conn.commit()
+    conn.close()
+    flash(f"Volunteer '{name}' (@{username}) created.", "success")
+    return redirect(url_for("admin_volunteers"))
+
+
+@app.route("/admin/volunteers/bulk-add", methods=["POST"])
+@admin_required
+def admin_bulk_add_volunteers():
+    names = request.form.getlist("name[]")
+    usernames = request.form.getlist("username[]")
+    passwords = request.form.getlist("password[]")
+    phones = request.form.getlist("phone[]")
+    departments = request.form.getlist("department[]")
+    emails = request.form.getlist("email[]")
+
+    conn = get_db()
+    added = 0
+    skipped = 0
+
+    for idx in range(len(names)):
+        name = (names[idx] or "").strip()
+        username = (usernames[idx] if idx < len(usernames) else "").strip().lower()
+        password = passwords[idx] if idx < len(passwords) else ""
+        phone = (phones[idx] if idx < len(phones) else "").strip()
+        department = (departments[idx] if idx < len(departments) else "").strip()
+        email = (emails[idx] if idx < len(emails) else "").strip().lower()
+
+        if not name and not username and not password:
+            continue
+
+        if not name or not username or len(password) < 4:
+            skipped += 1
+            continue
+
+        if not email:
+            email = f"{username}@volunteer.local"
+
+        if conn.execute("SELECT id FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?", (username, email)).fetchone():
+            skipped += 1
+            continue
+
+        conn.execute(
+            """
+            INSERT INTO users (name, email, phone, department, username, password_hash, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, 1)
+            """,
+            (name, email, phone, department, username, generate_password_hash(password)),
+        )
+        added += 1
+
+    conn.commit()
+    conn.close()
+
+    if added == 0:
+        flash("No volunteers added. Ensure Name, unique Username, and Password (min 4 chars) are filled.", "error")
+    else:
+        msg = f"Bulk added {added} volunteer(s)!"
+        if skipped:
+            msg += f" ({skipped} skipped due to missing/duplicate details.)"
+        flash(msg, "success")
+    return redirect(url_for("admin_volunteers"))
+
+
+@app.route("/admin/volunteers/<int:user_id>/toggle-status", methods=["POST"])
+@admin_required
+def admin_toggle_volunteer(user_id):
+    conn = get_db()
+    user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if user:
+        new_state = 0 if user["is_active"] else 1
+        conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (new_state, user_id))
+        conn.commit()
+        flash(
+            f"Volunteer {user['name']} {'activated' if new_state else 'blocked'}.",
+            "success" if new_state else "warning",
+        )
+    conn.close()
+    return redirect(url_for("admin_volunteers"))
+
+
+@app.route("/admin/volunteers/<int:user_id>/delete", methods=["POST"])
+@admin_required
+def admin_delete_volunteer(user_id):
+    conn = get_db()
+    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    conn.commit()
+    conn.close()
+    flash("Volunteer removed (their existing orders are preserved as Direct / Admin).", "info")
+    return redirect(url_for("admin_volunteers"))
+
+
+# ---------------------------------------------------------------------------
+# 3g. Admin Challenge Settings
+# ---------------------------------------------------------------------------
+@app.route("/admin/settings", methods=["GET", "POST"])
+@admin_required
+def admin_settings():
+    conn = get_db()
+    if request.method == "POST":
+        event_name = (request.form.get("event_name") or "").strip()
+        try:
+            target_orders = int(request.form.get("target_orders", 0))
+            packet_price = float(request.form.get("packet_price", 0))
+        except ValueError:
+            target_orders, packet_price = 0, 0
+
+        show_detailed_expenses = 1 if request.form.get("show_detailed_expenses") else 0
+        show_donor_names = 1 if request.form.get("show_donor_names") else 0
+
+        if not event_name or target_orders <= 0 or packet_price <= 0:
+            flash("Event Name, Target Orders (> 0), and Packet Price (> 0) are required.", "error")
+            conn.close()
+            return redirect(url_for("admin_settings"))
+
+        conn.execute(
+            """
+            UPDATE settings
+            SET event_name = ?, target_orders = ?, packet_price = ?,
+                show_detailed_expenses = ?, show_donor_names = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = 1
+            """,
+            (event_name, target_orders, packet_price, show_detailed_expenses, show_donor_names),
+        )
+        conn.commit()
+        conn.close()
+        flash("Challenge settings updated successfully.", "success")
+        return redirect(url_for("admin_settings"))
+
+    settings = get_settings(conn)
+    conn.close()
+    return render_template("admin_settings.html", active_page="settings", settings=settings)
+
+
+if __name__ == "__main__":
+    port = int(os.getenv("PORT", "5050"))
+    app.run(debug=True, use_reloader=False, host="127.0.0.1", port=port)

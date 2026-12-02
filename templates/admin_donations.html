@@ -1,0 +1,398 @@
+{% extends "base_admin.html" %}
+
+{% block title %}Donations Management — Admin Panel{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Donations</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Manage preset donation items, in-kind ingredients, and cash contributions.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+            <button type="button" onclick="openModal('presetItemsModal')"
+                class="px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition">
+                Manage Preset Items ({{ preset_items|length }})
+            </button>
+            <button type="button" onclick="openModal('bulkAddDonationModal')"
+                class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
+                + Bulk Add
+            </button>
+            <button type="button" onclick="openModal('addDonationModal')"
+                class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition shadow-xs">
+                + Add Donation
+            </button>
+        </div>
+    </div>
+
+    <!-- Summary Strip -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div class="forest-gradient text-white rounded-2xl p-4">
+            <p class="text-xs text-emerald-100 font-medium">In-Kind Ingredient Items</p>
+            <p class="text-2xl font-extrabold mt-1">{{ in_kind_count }}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-4">
+            <p class="text-xs text-slate-500 font-medium">Total Cash Donations</p>
+            <p class="text-2xl font-extrabold text-emerald-700 mt-1">₹{{ "{:,.0f}".format(total_cash) }}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-4">
+            <p class="text-xs text-slate-500 font-medium">Preset Specific Items</p>
+            <p class="text-2xl font-extrabold text-slate-900 mt-1">{{ preset_items|length }}</p>
+        </div>
+    </div>
+
+    <!-- Quick Preset Chips -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-slate-500 mr-1">Specific Items:</span>
+            {% for pi in preset_items %}
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
+                {{ pi.name }} <span class="text-slate-400">(Exp: {{ "%g"|format(pi.expected_qty) }} {{ pi.default_unit }})</span>
+            </span>
+            {% endfor %}
+        </div>
+        <button type="button" onclick="openModal('presetItemsModal')" class="text-xs font-semibold text-emerald-700 hover:underline shrink-0">
+            + Add / Edit Items
+        </button>
+    </div>
+
+    <!-- Donations Table -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-xs">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-[#F8FAFC] border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <th class="px-4 py-3">Type</th>
+                        <th class="px-4 py-3">Item / Contribution</th>
+                        <th class="px-4 py-3">Quantity / Amount</th>
+                        <th class="px-4 py-3">Donor Name</th>
+                        <th class="px-4 py-3">Notes</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                    {% for d in donations %}
+                    <tr class="hover:bg-slate-50/80">
+                        <td class="px-4 py-3.5">
+                            <span class="px-2.5 py-1 rounded-full font-semibold
+                                {% if d.donation_type == 'In-Kind' %} bg-emerald-50 text-emerald-700
+                                {% else %} bg-sky-50 text-sky-700 {% endif %}">
+                                {{ d.donation_type }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3.5 font-bold text-slate-900">{{ d.item_name }}</td>
+                        <td class="px-4 py-3.5 font-extrabold text-slate-900">
+                            {% if d.donation_type == 'Cash' %}
+                                ₹{{ "{:,.0f}".format(d.quantity) }}
+                            {% else %}
+                                {{ "%g"|format(d.quantity) }} {{ d.unit }}
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3.5 font-medium text-slate-700">{{ d.donor_name }}</td>
+                        <td class="px-4 py-3.5 text-slate-500 max-w-xs truncate">{{ d.notes or '—' }}</td>
+                        <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1">
+                            <button type="button"
+                                onclick='openEditDonation({{ d.id }}, {{ d.donation_type|tojson }}, {{ d.item_name|tojson }}, {{ d.quantity }}, {{ d.unit|tojson }}, {{ d.donor_name|tojson }}, {{ (d.notes or "")|tojson }})'
+                                class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100">
+                                Edit
+                            </button>
+                            <form action="{{ url_for('admin_delete_donation', donation_id=d.id) }}" method="POST" class="inline" onsubmit="return confirm('Delete this donation?');">
+                                <button type="submit" class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 font-semibold">Del</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="px-4 py-10 text-center text-sm text-slate-400">No donations recorded yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Manage Preset Specific Items Modal -->
+<div id="presetItemsModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] flex flex-col">
+        <div class="flex items-center justify-between">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Specific Donation Items</h3>
+                <p class="text-xs text-slate-500">Add or remove preset items available when logging donations.</p>
+            </div>
+            <button type="button" onclick="closeModal('presetItemsModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+
+        <form action="{{ url_for('admin_add_donation_item') }}" method="POST" class="flex flex-wrap items-center gap-2">
+            <input type="text" name="name" required placeholder="Item name (e.g., Tomato)"
+                class="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm">
+            <input type="number" step="0.01" min="0" name="expected_qty" placeholder="Expected Qty" required
+                class="w-28 px-3 py-2 rounded-xl border border-slate-200 text-sm">
+            <input type="text" name="default_unit" value="kg" required placeholder="Unit"
+                class="w-20 px-3 py-2 rounded-xl border border-slate-200 text-sm">
+            <button type="submit" class="px-4 py-2 rounded-xl forest-gradient text-white text-xs font-semibold">
+                + Add Item
+            </button>
+        </form>
+
+        <div class="overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+            {% for pi in preset_items %}
+            <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span class="font-semibold text-slate-900">{{ pi.name }}</span>
+                <div class="flex items-center gap-2">
+                    <form action="{{ url_for('admin_edit_donation_item', item_id=pi.id) }}" method="POST" class="flex items-center gap-1.5">
+                        <input type="number" step="0.01" min="0" name="expected_qty" value="{{ '%g'|format(pi.expected_qty) }}"
+                            title="Expected Quantity" class="w-20 px-2 py-1 rounded-lg border border-slate-200 text-xs text-right">
+                        <input type="text" name="default_unit" value="{{ pi.default_unit }}"
+                            title="Unit" class="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs">
+                        <button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100">
+                            Save
+                        </button>
+                    </form>
+                    <form action="{{ url_for('admin_delete_donation_item', item_id=pi.id) }}" method="POST" class="inline">
+                        <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline ml-1">Remove</button>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <p class="p-4 text-center text-xs text-slate-400">No preset items yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Add Donation Modal -->
+<div id="bulkAddDonationModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] flex flex-col">
+        <div class="flex items-center justify-between">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Bulk Add Donations</h3>
+                <p class="text-xs text-slate-500">Select preset items (auto-fills unit) or choose Cash. Blank rows are skipped.</p>
+            </div>
+            <button type="button" onclick="closeModal('bulkAddDonationModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+
+        <form action="{{ url_for('admin_bulk_add_donations') }}" method="POST" class="flex-1 flex flex-col overflow-hidden space-y-4">
+            <div class="overflow-y-auto overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left border-collapse min-w-[780px]">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="px-3 py-2.5 w-28">Type</th>
+                            <th class="px-3 py-2.5">Specific Item *</th>
+                            <th class="px-3 py-2.5 w-24">Qty/Amt *</th>
+                            <th class="px-3 py-2.5 w-24">Unit</th>
+                            <th class="px-3 py-2.5">Donor Name *</th>
+                            <th class="px-3 py-2.5">Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bulkDonationRows" class="divide-y divide-slate-100 text-xs">
+                        {% for _ in range(5) %}
+                        <tr>
+                            <td class="p-2">
+                                <select name="donation_type[]" class="w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                    <option value="In-Kind">In-Kind</option>
+                                    <option value="Cash">Cash</option>
+                                </select>
+                            </td>
+                            <td class="p-2">
+                                <select name="item_name[]" onchange="syncBulkDonationUnit(this)" class="w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                    <option value="">-- Select Item --</option>
+                                    {% for pi in preset_items %}
+                                    <option value="{{ pi.name }}" data-unit="{{ pi.default_unit }}">{{ pi.name }}</option>
+                                    {% endfor %}
+                                    <option value="Cash Contribution" data-unit="INR">Cash Contribution</option>
+                                </select>
+                            </td>
+                            <td class="p-2"><input type="number" step="0.01" min="0.01" name="quantity[]" placeholder="0" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="unit[]" value="kg" class="bulk-unit-input w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="donor_name[]" placeholder="Donor Name" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="notes[]" placeholder="Optional" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button type="button" onclick="addMoreBulkDonationRows(3)" class="px-4 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    + Add 3 More Rows
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeModal('bulkAddDonationModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Save All Donations</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Add Single Donation Modal -->
+<div id="addDonationModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Add Donation</h3>
+            <button type="button" onclick="closeModal('addDonationModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+        <form action="{{ url_for('admin_add_donation') }}" method="POST" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Donation Type</label>
+                <select name="donation_type" id="ad_type" onchange="toggleAddDonationType()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                    <option value="In-Kind">In-Kind (Specific Kitchen Item)</option>
+                    <option value="Cash">Cash Contribution</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Select Specific Item *</label>
+                <select id="ad_item_select" onchange="syncSingleDonationItem()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                    {% for pi in preset_items %}
+                    <option value="{{ pi.name }}" data-unit="{{ pi.default_unit }}">{{ pi.name }} ({{ pi.default_unit }})</option>
+                    {% endfor %}
+                    <option value="__custom__">Other (Custom Item)...</option>
+                </select>
+                <input type="text" name="item_name" id="ad_item_input" required
+                    value="{{ preset_items[0].name if preset_items else '' }}"
+                    placeholder="Enter custom item name"
+                    class="hidden mt-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Quantity / Amount *</label>
+                    <input type="number" step="0.01" min="0.01" name="quantity" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Unit</label>
+                    <input type="text" name="unit" id="ad_unit" value="{{ preset_items[0].default_unit if preset_items else 'kg' }}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Donor Name *</label>
+                <input type="text" name="donor_name" required placeholder="e.g., K. Madhavan & Family" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+                <input type="text" name="notes" placeholder="Optional details" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('addDonationModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Add Donation</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Donation Modal -->
+<div id="editDonationModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Edit Donation</h3>
+            <button type="button" onclick="closeModal('editDonationModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+        <form id="editDonationForm" method="POST" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Donation Type</label>
+                <select name="donation_type" id="ed_type" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                    <option value="In-Kind">In-Kind</option>
+                    <option value="Cash">Cash</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Item Name *</label>
+                <input type="text" name="item_name" id="ed_item" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Quantity / Amount *</label>
+                    <input type="number" step="0.01" min="0.01" name="quantity" id="ed_qty" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Unit</label>
+                    <input type="text" name="unit" id="ed_unit" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Donor Name *</label>
+                <input type="text" name="donor_name" id="ed_donor" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+                <input type="text" name="notes" id="ed_notes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('editDonationModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openEditDonation(id, dtype, item, qty, unit, donor, notes) {
+    document.getElementById('editDonationForm').action = `/admin/donations/${id}/edit`;
+    document.getElementById('ed_type').value = dtype;
+    document.getElementById('ed_item').value = item;
+    document.getElementById('ed_qty').value = qty;
+    document.getElementById('ed_unit').value = unit;
+    document.getElementById('ed_donor').value = donor;
+    document.getElementById('ed_notes').value = notes;
+    openModal('editDonationModal');
+}
+
+function syncSingleDonationItem() {
+    const sel = document.getElementById('ad_item_select');
+    const inp = document.getElementById('ad_item_input');
+    const unitInp = document.getElementById('ad_unit');
+    const opt = sel.options[sel.selectedIndex];
+    if (sel.value === '__custom__') {
+        inp.classList.remove('hidden');
+        inp.value = '';
+        inp.focus();
+    } else {
+        inp.classList.add('hidden');
+        inp.value = sel.value;
+        if (opt && opt.dataset.unit) {
+            unitInp.value = opt.dataset.unit;
+        }
+    }
+}
+
+function toggleAddDonationType() {
+    const dtype = document.getElementById('ad_type').value;
+    const sel = document.getElementById('ad_item_select');
+    const inp = document.getElementById('ad_item_input');
+    const unitInp = document.getElementById('ad_unit');
+    if (dtype === 'Cash') {
+        sel.classList.add('hidden');
+        inp.classList.remove('hidden');
+        inp.value = 'Cash Contribution';
+        unitInp.value = 'INR';
+    } else {
+        sel.classList.remove('hidden');
+        syncSingleDonationItem();
+    }
+}
+
+function syncBulkDonationUnit(selectEl) {
+    const row = selectEl.closest('tr');
+    const unitInp = row.querySelector('.bulk-unit-input');
+    const opt = selectEl.options[selectEl.selectedIndex];
+    if (opt && opt.dataset.unit && unitInp) {
+        unitInp.value = opt.dataset.unit;
+    }
+}
+
+function addMoreBulkDonationRows(count) {
+    const tbody = document.getElementById('bulkDonationRows');
+    const firstRow = tbody.querySelector('tr');
+    if (!firstRow) return;
+    for (let i = 0; i < count; i++) {
+        const clone = firstRow.cloneNode(true);
+        clone.querySelectorAll('input').forEach((inp) => {
+            if (!inp.classList.contains('bulk-unit-input')) inp.value = '';
+        });
+        tbody.appendChild(clone);
+    }
+}
+</script>
+{% endblock %}
