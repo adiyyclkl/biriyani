@@ -2,12 +2,113 @@ import os
 import sqlite3
 from datetime import datetime, timedelta
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "biriyani_challenge.db")
 
 
+def get_database_url() -> str:
+    """Return normalized PostgreSQL DATABASE_URL if configured, else empty string."""
+    load_dotenv(override=False)
+    url = (os.getenv("DATABASE_URL") or "").strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://") :]
+    return url
+
+
+def is_postgres() -> bool:
+    return bool(get_database_url())
+
+
+class DbRow(dict):
+    """Dict row that also supports integer indexing like sqlite3.Row."""
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+class _PgCursorWrapper:
+    """Wraps a psycopg2 RealDictCursor to expose sqlite3-compatible lastrowid, rowcount & DbRow."""
+
+    def __init__(self, cursor, lastrowid=None):
+        self._cursor = cursor
+        self.lastrowid = lastrowid
+
+    @property
+    def rowcount(self):
+        return self._cursor.rowcount
+
+    def fetchone(self):
+        row = self._cursor.fetchone()
+        return DbRow(row) if row is not None else None
+
+    def fetchall(self):
+        return [DbRow(r) for r in self._cursor.fetchall()]
+
+    def __iter__(self):
+        for r in self._cursor:
+            yield DbRow(r)
+
+
+class PgConnection:
+    """Lightweight sqlite3-compatible wrapper around a psycopg2 connection for Neon PostgreSQL."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    def _translate_sql(self, sql: str) -> str:
+        return sql.replace("?", "%s")
+
+    def execute(self, sql: str, params=None):
+        import psycopg2.extras
+
+        pg_sql = self._translate_sql(sql)
+        cur = self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        upper = pg_sql.lstrip().upper()
+        lastrowid = None
+
+        if upper.startswith("INSERT") and "RETURNING" not in upper and "ON CONFLICT" not in upper:
+            cur.execute(pg_sql.rstrip().rstrip(";") + " RETURNING id", params or ())
+            row = cur.fetchone()
+            if row and "id" in row:
+                lastrowid = row["id"]
+        else:
+            cur.execute(pg_sql, params or ())
+
+        return _PgCursorWrapper(cur, lastrowid=lastrowid)
+
+    def executemany(self, sql: str, seq_of_params):
+        import psycopg2.extras
+
+        pg_sql = self._translate_sql(sql)
+        cur = self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.executemany(pg_sql, seq_of_params)
+        return _PgCursorWrapper(cur)
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
+
 def get_db():
-    """Return a SQLite connection with Row factory and foreign keys enabled."""
+    """Return a database connection (Neon PostgreSQL if DATABASE_URL is set, else SQLite)."""
+    db_url = get_database_url()
+    if db_url:
+        import psycopg2
+
+        conn = psycopg2.connect(db_url)
+        return PgConnection(conn)
+
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -15,7 +116,134 @@ def get_db():
 
 
 def init_db():
-    """Initialize SQLite tables and seed realistic sample data if empty."""
+    """Initialize database tables (Neon PostgreSQL or SQLite) and default settings/preset items."""
+    if is_postgres():
+        _init_postgres()
+    else:
+        _init_sqlite()
+
+
+def _init_postgres():
+    conn = get_db()
+    ddl_statements = [
+        """
+        CREATE TABLE IF NOT EXISTS settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            event_name TEXT NOT NULL DEFAULT 'College Biriyani Challenge 2026',
+            target_orders INTEGER NOT NULL DEFAULT 500,
+            packet_price DOUBLE PRECISION NOT NULL DEFAULT 120.0,
+            show_detailed_expenses INTEGER NOT NULL DEFAULT 1,
+            show_donor_names INTEGER NOT NULL DEFAULT 1,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            phone TEXT,
+            department TEXT,
+            username TEXT UNIQUE,
+            password_hash TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS otp_codes (
+            id SERIAL PRIMARY KEY,
+            email TEXT NOT NULL,
+            otp_code TEXT NOT NULL,
+            expires_at TIMESTAMP NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS orders (
+            id SERIAL PRIMARY KEY,
+            volunteer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            customer_name TEXT NOT NULL,
+            phone TEXT NOT NULL,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            total_amount DOUBLE PRECISION NOT NULL,
+            place TEXT NOT NULL,
+            payment_status TEXT NOT NULL DEFAULT 'Pending' CHECK (payment_status IN ('Paid', 'Pending')),
+            payment_method TEXT NOT NULL DEFAULT 'Cash' CHECK (payment_method IN ('Cash', 'UPI')),
+            delivery_status TEXT NOT NULL DEFAULT 'Pending' CHECK (delivery_status IN ('Pending', 'Delivered')),
+            notes TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS expenses (
+            id SERIAL PRIMARY KEY,
+            title TEXT NOT NULL,
+            category TEXT NOT NULL,
+            amount DOUBLE PRECISION NOT NULL CHECK (amount >= 0),
+            expense_date TEXT NOT NULL,
+            notes TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS donations (
+            id SERIAL PRIMARY KEY,
+            donation_type TEXT NOT NULL CHECK (donation_type IN ('In-Kind', 'Cash')),
+            item_name TEXT NOT NULL,
+            quantity DOUBLE PRECISION NOT NULL CHECK (quantity > 0),
+            unit TEXT NOT NULL,
+            donor_name TEXT NOT NULL,
+            donor_phone TEXT,
+            donor_address TEXT,
+            status TEXT NOT NULL DEFAULT 'Approved' CHECK (status IN ('Pending', 'Approved')),
+            notes TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS donation_items (
+            id SERIAL PRIMARY KEY,
+            name TEXT UNIQUE NOT NULL,
+            default_unit TEXT NOT NULL DEFAULT 'kg',
+            expected_qty DOUBLE PRECISION NOT NULL DEFAULT 0,
+            show_on_home INTEGER NOT NULL DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        """
+        INSERT INTO settings (id, event_name, target_orders, packet_price, show_detailed_expenses, show_donor_names)
+        VALUES (1, 'College Biriyani Challenge 2026', 500, 120.0, 1, 1)
+        ON CONFLICT (id) DO NOTHING
+        """,
+    ]
+
+    for stmt in ddl_statements:
+        conn.execute(stmt)
+
+    preset_row = conn.execute("SELECT COUNT(*) AS cnt FROM donation_items").fetchone()
+    if preset_row["cnt"] == 0:
+        default_items = [
+            ("Ulli (Onion)", "kg", 50, 1),
+            ("Upp (Salt)", "packets", 20, 1),
+            ("Mulak (Chilli)", "kg", 10, 1),
+            ("Basmati Rice", "kg", 100, 1),
+            ("Chicken", "kg", 80, 1),
+            ("Sunflower Oil", "liters", 30, 1),
+            ("Pure Ghee", "kg", 10, 1),
+            ("Garam Masala & Spices", "packets", 25, 1),
+        ]
+        conn.executemany(
+            "INSERT INTO donation_items (name, default_unit, expected_qty, show_on_home) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO NOTHING",
+            default_items,
+        )
+
+    conn.commit()
+    conn.close()
+
+
+def _init_sqlite():
     conn = get_db()
     cur = conn.cursor()
 
@@ -100,7 +328,7 @@ def init_db():
         """
     )
 
-    # Safe migrations for existing databases (add username & password_hash to users)
+    # Safe migrations for existing SQLite databases
     user_cols = [r["name"] for r in cur.execute("PRAGMA table_info(users)").fetchall()]
     if "username" not in user_cols:
         cur.execute("ALTER TABLE users ADD COLUMN username TEXT")
@@ -108,7 +336,6 @@ def init_db():
         cur.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
     cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL")
 
-    # Safe migration: add expected_qty and show_on_home to donation_items if missing
     di_cols = [r["name"] for r in cur.execute("PRAGMA table_info(donation_items)").fetchall()]
     if "expected_qty" not in di_cols:
         cur.execute("ALTER TABLE donation_items ADD COLUMN expected_qty REAL NOT NULL DEFAULT 0")
@@ -127,7 +354,6 @@ def init_db():
     if "show_on_home" not in di_cols:
         cur.execute("ALTER TABLE donation_items ADD COLUMN show_on_home INTEGER NOT NULL DEFAULT 1")
 
-    # Safe migration: add donor_phone, donor_address, status to donations if missing
     don_cols = [r["name"] for r in cur.execute("PRAGMA table_info(donations)").fetchall()]
     if "donor_phone" not in don_cols:
         cur.execute("ALTER TABLE donations ADD COLUMN donor_phone TEXT")
@@ -136,7 +362,6 @@ def init_db():
     if "status" not in don_cols:
         cur.execute("ALTER TABLE donations ADD COLUMN status TEXT NOT NULL DEFAULT 'Approved'")
 
-    # Seed preset donation items if empty
     preset_count = cur.execute("SELECT COUNT(*) FROM donation_items").fetchone()[0]
     if preset_count == 0:
         default_items = [
@@ -154,7 +379,6 @@ def init_db():
             default_items,
         )
 
-    # Seed settings if not exists
     existing_settings = cur.execute("SELECT id FROM settings WHERE id = 1").fetchone()
     if not existing_settings:
         cur.execute(
@@ -166,78 +390,6 @@ def init_db():
 
     conn.commit()
     conn.close()
-
-
-def seed_sample_data(cur):
-    """Populate realistic sample data so every page looks lively on first launch."""
-    volunteers = [
-        ("Arjun Menon", "arjun.menon@gmail.com", "9847011223", "B.Tech CSE", 1),
-        ("Fathima Zahra", "fathima.zahra@gmail.com", "9847022334", "B.Com Finance", 1),
-        ("Rahul Krishnan", "rahul.krishnan@gmail.com", "9847033445", "B.Tech ECE", 1),
-        ("Sneha Nair", "sneha.nair@gmail.com", "9847044556", "BA English", 1),
-        ("Muhammed Dilshad", "dilshad.m@gmail.com", "9847055667", "BBA", 1),
-    ]
-    cur.executemany(
-        "INSERT INTO users (name, email, phone, department, is_active) VALUES (?, ?, ?, ?, ?)",
-        volunteers,
-    )
-
-    now = datetime.now()
-    # 12 sample orders totaling 248 packets out of 500 target (49.6%)
-    sample_orders = [
-        (1, "Dr. Rajeshwari Varma", "9447100201", 25, 3000.0, "Staff Quarters", "Paid", "UPI", "Delivered", "Faculty bulk order", (now - timedelta(days=5)).strftime("%Y-%m-%d %H:%M:%S")),
-        (1, "Anandhu S.", "9447100202", 12, 1440.0, "Boys Hostel Block A", "Paid", "Cash", "Pending", "Deliver at 12:30 PM", (now - timedelta(days=4)).strftime("%Y-%m-%d %H:%M:%S")),
-        (2, "Meera & Friends", "9447100203", 18, 2160.0, "Ladies Hostel", "Paid", "UPI", "Pending", "Less spicy preferred", (now - timedelta(days=4)).strftime("%Y-%m-%d %H:%M:%S")),
-        (2, "NSS Unit Batch", "9447100204", 40, 4800.0, "Main Auditorium", "Paid", "UPI", "Delivered", "Event lunch boxes", (now - timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")),
-        (3, "Karthik Soman", "9447100205", 8, 960.0, "Library Gate", "Pending", "Cash", "Pending", "Will pay on delivery", (now - timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")),
-        (3, "CS Final Year", "9447100206", 35, 4200.0, "CSE Seminar Hall", "Paid", "UPI", "Pending", "Pack together", (now - timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")),
-        (4, "Amina Sherin", "9447100207", 10, 1200.0, "Town Junction", "Paid", "Cash", "Pending", "", (now - timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")),
-        (4, "College Office Staff", "9447100208", 22, 2640.0, "Admin Block", "Paid", "UPI", "Delivered", "Include extra pickle", (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")),
-        (5, "Nikhil & Hostel Roommates", "9447100209", 15, 1800.0, "Boys Hostel Block B", "Pending", "Cash", "Pending", "", (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")),
-        (5, "Alumni Association", "9447100210", 30, 3600.0, "Main Campus Gate", "Paid", "UPI", "Pending", "Pickup by car", (now - timedelta(hours=10)).strftime("%Y-%m-%d %H:%M:%S")),
-        (1, "Deepak Kumar", "9447100211", 14, 1680.0, "Mechanical Block", "Paid", "Cash", "Pending", "", (now - timedelta(hours=5)).strftime("%Y-%m-%d %H:%M:%S")),
-        (2, "Sreelakshmi P.", "9447100212", 19, 2280.0, "Commerce Department", "Pending", "UPI", "Pending", "UPI link sent", (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")),
-    ]
-    cur.executemany(
-        """
-        INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        sample_orders,
-    )
-
-    today_str = now.strftime("%Y-%m-%d")
-    yesterday_str = (now - timedelta(days=1)).strftime("%Y-%m-%d")
-    two_days_ago = (now - timedelta(days=2)).strftime("%Y-%m-%d")
-
-    sample_expenses = [
-        ("Fresh Chicken (Wholesale)", "Ingredients", 8400.0, two_days_ago, "First batch 42 kg @ 200/kg"),
-        ("Basmati Rice (Aged)", "Ingredients", 4800.0, two_days_ago, "60 kg premium long-grain"),
-        ("Biodegradable Food Containers & Foil", "Packaging", 2150.0, yesterday_str, "500 boxes + spoons + tissues"),
-        ("Commercial LPG Cylinders & Firewood", "Cooking & Fuel", 1850.0, yesterday_str, "2 large cylinders"),
-        ("Garam Masala, Saffron & Cashews", "Ingredients", 1620.0, today_str, "Whole spices & garnish"),
-        ("Mini Tempo Van Rental", "Transport", 900.0, today_str, "Market to college kitchen"),
-    ]
-    cur.executemany(
-        "INSERT INTO expenses (title, category, amount, expense_date, notes) VALUES (?, ?, ?, ?, ?)",
-        sample_expenses,
-    )
-
-    sample_donations = [
-        ("In-Kind", "Ulli (Onion)", 25, "kg", "K. Madhavan & Family", "Fresh red onions delivered to kitchen"),
-        ("In-Kind", "Upp (Salt)", 10, "packets", "2023 Batch Commerce Alumni", "1kg iodized salt packets"),
-        ("In-Kind", "Mulak (Chilli)", 5, "kg", "Green Valley Supermarket", "Green chilli & Kashmiri chilli powder"),
-        ("In-Kind", "Basmati Rice", 30, "kg", "Prof. Thomas George", "Sponsorsed 1 full sack"),
-        ("In-Kind", "Sunflower Oil", 15, "liters", "Fathima Traders", "3 tins of 5L each"),
-        ("In-Kind", "Pure Ghee", 4, "kg", "Milma Booth Campus", "For dum aroma"),
-        ("In-Kind", "Chicken", 20, "kg", "Bismillah Poultry Farm", "Cleaned & cut"),
-        ("Cash", "Cash Contribution", 5000, "INR", "College PTA Committee", "General kitchen support"),
-        ("Cash", "Cash Contribution", 2500, "INR", "Anonymous Well-Wisher", "For packaging & water bottles"),
-    ]
-    cur.executemany(
-        "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, notes) VALUES (?, ?, ?, ?, ?, ?)",
-        sample_donations,
-    )
 
 
 def get_settings(conn=None):

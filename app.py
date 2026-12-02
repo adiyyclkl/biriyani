@@ -865,7 +865,7 @@ def admin_dashboard():
         LIMIT 7
         """
     ).fetchall()
-    daily_map = {r["order_day"]: int(r["packets"]) for r in daily_rows}
+    daily_map = {str(r["order_day"]): int(r["packets"]) for r in daily_rows}
 
     chart_days = []
     max_day_packets = 1
