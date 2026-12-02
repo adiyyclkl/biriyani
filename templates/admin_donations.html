@@ -114,6 +114,7 @@
                         <th class="px-4 py-3">Item / Contribution</th>
                         <th class="px-4 py-3">Quantity / Amount</th>
                         <th class="px-4 py-3">Donor Name</th>
+                        <th class="px-4 py-3">Payment / Mode</th>
                         <th class="px-4 py-3">Notes</th>
                         <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
@@ -137,10 +138,32 @@
                             {% endif %}
                         </td>
                         <td class="px-4 py-3.5 font-medium text-slate-700">{{ d.donor_name }}</td>
+                        <td class="px-4 py-3.5">
+                            <span class="px-2.5 py-1 rounded-full font-semibold
+                                {% if d.payment_status == 'Unpaid' %} bg-amber-100 text-amber-800
+                                {% else %} bg-emerald-50 text-emerald-700 {% endif %}">
+                                {{ d.payment_status or 'Paid' }} &middot; {{ d.payment_method or 'Cash' }}
+                            </span>
+                        </td>
                         <td class="px-4 py-3.5 text-slate-500 max-w-xs truncate">{{ d.notes or '—' }}</td>
                         <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1">
+                            {% if d.payment_status == 'Unpaid' %}
+                            <form action="{{ url_for('admin_toggle_donation_payment', donation_id=d.id) }}" method="POST" class="inline">
+                                <input type="hidden" name="action" value="paid_gpay">
+                                <button type="submit" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-semibold hover:bg-sky-100">GPay Paid</button>
+                            </form>
+                            <form action="{{ url_for('admin_toggle_donation_payment', donation_id=d.id) }}" method="POST" class="inline">
+                                <input type="hidden" name="action" value="paid_cash">
+                                <button type="submit" class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold hover:bg-emerald-100">Cash Paid</button>
+                            </form>
+                            {% else %}
+                            <form action="{{ url_for('admin_toggle_donation_payment', donation_id=d.id) }}" method="POST" class="inline">
+                                <input type="hidden" name="action" value="unpaid">
+                                <button type="submit" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-semibold hover:bg-amber-100">Unpaid</button>
+                            </form>
+                            {% endif %}
                             <button type="button"
-                                onclick='openEditDonation({{ d.id }}, {{ d.donation_type|tojson }}, {{ d.item_name|tojson }}, {{ d.quantity }}, {{ d.unit|tojson }}, {{ d.donor_name|tojson }}, {{ (d.notes or "")|tojson }})'
+                                onclick='openEditDonation({{ d.id }}, {{ d.donation_type|tojson }}, {{ d.item_name|tojson }}, {{ d.quantity }}, {{ d.unit|tojson }}, {{ d.donor_name|tojson }}, {{ (d.payment_status or "Paid")|tojson }}, {{ (d.payment_method or "Cash")|tojson }}, {{ (d.notes or "")|tojson }})'
                                 class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100">
                                 Edit
                             </button>
@@ -151,7 +174,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="6" class="px-4 py-10 text-center text-sm text-slate-400">No donations recorded yet.</td>
+                        <td colspan="7" class="px-4 py-10 text-center text-sm text-slate-400">No donations recorded yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -240,6 +263,8 @@
                             <th class="px-3 py-2.5 w-24">Qty/Amt *</th>
                             <th class="px-3 py-2.5 w-24">Unit</th>
                             <th class="px-3 py-2.5">Donor Name *</th>
+                            <th class="px-3 py-2.5 w-24">Status</th>
+                            <th class="px-3 py-2.5 w-24">Mode</th>
                             <th class="px-3 py-2.5">Notes</th>
                         </tr>
                     </thead>
@@ -264,6 +289,18 @@
                             <td class="p-2"><input type="number" step="0.01" min="0.01" name="quantity[]" placeholder="0" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2"><input type="text" name="unit[]" value="kg" class="bulk-unit-input w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2"><input type="text" name="donor_name[]" placeholder="Donor Name" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2">
+                                <select name="payment_status[]" class="w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                    <option value="Paid">Paid</option>
+                                    <option value="Unpaid">Unpaid</option>
+                                </select>
+                            </td>
+                            <td class="p-2">
+                                <select name="payment_method[]" class="w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                    <option value="Cash">Cash</option>
+                                    <option value="GPay">GPay</option>
+                                </select>
+                            </td>
                             <td class="p-2"><input type="text" name="notes[]" placeholder="Optional" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                         </tr>
                         {% endfor %}
@@ -326,6 +363,22 @@
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Donor Name *</label>
                 <input type="text" name="donor_name" required placeholder="e.g., K. Madhavan & Family" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
             </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Status</label>
+                    <select name="payment_status" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Paid">Paid</option>
+                        <option value="Unpaid">Unpaid</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Mode</label>
+                    <select name="payment_method" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Cash">Cash</option>
+                        <option value="GPay">GPay</option>
+                    </select>
+                </div>
+            </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
                 <input type="text" name="notes" placeholder="Optional details" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
@@ -371,6 +424,22 @@
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Donor Name *</label>
                 <input type="text" name="donor_name" id="ed_donor" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
             </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Status</label>
+                    <select name="payment_status" id="ed_pstatus" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Paid">Paid</option>
+                        <option value="Unpaid">Unpaid</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Mode</label>
+                    <select name="payment_method" id="ed_pmethod" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        <option value="Cash">Cash</option>
+                        <option value="GPay">GPay</option>
+                    </select>
+                </div>
+            </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
                 <input type="text" name="notes" id="ed_notes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
@@ -386,13 +455,15 @@
 
 {% block scripts %}
 <script>
-function openEditDonation(id, dtype, item, qty, unit, donor, notes) {
+function openEditDonation(id, dtype, item, qty, unit, donor, pstatus, pmethod, notes) {
     document.getElementById('editDonationForm').action = `/admin/donations/${id}/edit`;
     document.getElementById('ed_type').value = dtype;
     document.getElementById('ed_item').value = item;
     document.getElementById('ed_qty').value = qty;
     document.getElementById('ed_unit').value = unit;
     document.getElementById('ed_donor').value = donor;
+    document.getElementById('ed_pstatus').value = pstatus || 'Paid';
+    document.getElementById('ed_pmethod').value = pmethod || 'Cash';
     document.getElementById('ed_notes').value = notes;
     openModal('editDonationModal');
 }

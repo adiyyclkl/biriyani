@@ -1539,6 +1539,8 @@ def admin_bulk_add_donations():
     quantities = request.form.getlist("quantity[]")
     units = request.form.getlist("unit[]")
     donors = request.form.getlist("donor_name[]")
+    p_statuses = request.form.getlist("payment_status[]")
+    p_methods = request.form.getlist("payment_method[]")
     notes_list = request.form.getlist("notes[]")
 
     conn = get_db()
@@ -1549,6 +1551,8 @@ def admin_bulk_add_donations():
         item = (items[idx] if idx < len(items) else "").strip()
         unit = (units[idx] if idx < len(units) else "kg").strip() or "kg"
         donor = (donors[idx] or "").strip()
+        p_status = p_statuses[idx] if idx < len(p_statuses) and p_statuses[idx] in ("Paid", "Unpaid") else "Paid"
+        p_method = p_methods[idx] if idx < len(p_methods) and p_methods[idx] in ("Cash", "GPay") else "Cash"
         notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
 
         if d_type not in ("In-Kind", "Cash"):
@@ -1570,8 +1574,8 @@ def admin_bulk_add_donations():
             continue
 
         conn.execute(
-            "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, notes) VALUES (?, ?, ?, ?, ?, ?)",
-            (d_type, item, qty, unit, donor, notes),
+            "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, payment_status, payment_method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (d_type, item, qty, unit, donor, p_status, p_method, notes),
         )
         added += 1
 
@@ -1651,6 +1655,12 @@ def admin_add_donation():
     item_name = (request.form.get("item_name") or "").strip()
     unit = (request.form.get("unit") or "kg").strip()
     donor_name = (request.form.get("donor_name") or "").strip()
+    p_status = request.form.get("payment_status", "Paid")
+    p_method = request.form.get("payment_method", "Cash")
+    if p_status not in ("Paid", "Unpaid"):
+        p_status = "Paid"
+    if p_method not in ("Cash", "GPay"):
+        p_method = "Cash"
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -1671,8 +1681,8 @@ def admin_add_donation():
 
     conn = get_db()
     conn.execute(
-        "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, notes) VALUES (?, ?, ?, ?, ?, ?)",
-        (donation_type, item_name, quantity, unit, donor_name, notes),
+        "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, payment_status, payment_method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (donation_type, item_name, quantity, unit, donor_name, p_status, p_method, notes),
     )
     conn.commit()
     conn.close()
@@ -1687,6 +1697,12 @@ def admin_edit_donation(donation_id):
     item_name = (request.form.get("item_name") or "").strip()
     unit = (request.form.get("unit") or "kg").strip()
     donor_name = (request.form.get("donor_name") or "").strip()
+    p_status = request.form.get("payment_status", "Paid")
+    p_method = request.form.get("payment_method", "Cash")
+    if p_status not in ("Paid", "Unpaid"):
+        p_status = "Paid"
+    if p_method not in ("Cash", "GPay"):
+        p_method = "Cash"
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -1705,12 +1721,37 @@ def admin_edit_donation(donation_id):
 
     conn = get_db()
     conn.execute(
-        "UPDATE donations SET donation_type = ?, item_name = ?, quantity = ?, unit = ?, donor_name = ?, notes = ? WHERE id = ?",
-        (donation_type, item_name, quantity, unit, donor_name, notes, donation_id),
+        "UPDATE donations SET donation_type = ?, item_name = ?, quantity = ?, unit = ?, donor_name = ?, payment_status = ?, payment_method = ?, notes = ? WHERE id = ?",
+        (donation_type, item_name, quantity, unit, donor_name, p_status, p_method, notes, donation_id),
     )
     conn.commit()
     conn.close()
     flash("Donation updated.", "success")
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/<int:donation_id>/toggle-payment", methods=["POST"])
+@admin_required
+def admin_toggle_donation_payment(donation_id):
+    action = request.form.get("action", "toggle")
+    conn = get_db()
+    d = conn.execute("SELECT * FROM donations WHERE id = ?", (donation_id,)).fetchone()
+    if d:
+        if action == "paid_gpay":
+            conn.execute("UPDATE donations SET payment_status = 'Paid', payment_method = 'GPay' WHERE id = ?", (donation_id,))
+            flash(f"Donation #{donation_id} marked as Paid (GPay).", "success")
+        elif action == "paid_cash":
+            conn.execute("UPDATE donations SET payment_status = 'Paid', payment_method = 'Cash' WHERE id = ?", (donation_id,))
+            flash(f"Donation #{donation_id} marked as Paid (Cash).", "success")
+        elif action == "unpaid":
+            conn.execute("UPDATE donations SET payment_status = 'Unpaid' WHERE id = ?", (donation_id,))
+            flash(f"Donation #{donation_id} marked as Unpaid.", "warning")
+        else:
+            new_status = "Unpaid" if d["payment_status"] == "Paid" else "Paid"
+            conn.execute("UPDATE donations SET payment_status = ? WHERE id = ?", (new_status, donation_id))
+            flash(f"Donation #{donation_id} marked as {new_status}.", "success")
+        conn.commit()
+    conn.close()
     return redirect(url_for("admin_donations"))
 
 

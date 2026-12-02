@@ -78,24 +78,24 @@
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
-                        <input type="text" name="phone" placeholder="98470..."
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Section *</label>
+                        <select name="section" id="regSection" onchange="updateRegBatchLabel()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                            <option value="Students">Students</option>
+                            <option value="Madad">Madad</option>
+                            <option value="Supporters">Supporters</option>
+                        </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
-                        <input type="text" name="department" placeholder="B.Tech CSE"
+                        <label class="block text-xs font-semibold text-slate-600 mb-1" id="regDeptLabel">Admission Batch No</label>
+                        <input type="text" name="department" id="regDeptInput" placeholder="e.g., 2024-27"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Section *</label>
-                        <select name="section" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                            <option value="Students">Students</option>
-                            <option value="Madad">Madad</option>
-                            <option value="Supporters">Supporters</option>
-                        </select>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                        <input type="text" name="phone" placeholder="98470..."
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-600 mb-1">Email (Optional)</label>
@@ -179,6 +179,18 @@
 
 {% block scripts %}
 <script>
+function updateRegBatchLabel() {
+    const sec = document.getElementById('regSection').value;
+    const lbl = document.getElementById('regDeptLabel');
+    const inp = document.getElementById('regDeptInput');
+    if (sec === 'Supporters') {
+        lbl.textContent = 'Place';
+        inp.placeholder = 'e.g., Town Junction';
+    } else {
+        lbl.textContent = 'Admission Batch No';
+        inp.placeholder = 'e.g., 2024-27';
+    }
+}
 function switchAuthTab(tab) {
     ['login', 'register', 'otp'].forEach((t) => {
         const panel = document.getElementById('tabPanel_' + t);

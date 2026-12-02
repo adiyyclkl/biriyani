@@ -9,7 +9,7 @@
         <div>
             <span class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Volunteer Portal</span>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Hello, {{ user.name }}</h1>
-            <p class="text-sm text-slate-500">{{ user.email }}{% if user.department %} &middot; {{ user.department }}{% endif %}</p>
+            <p class="text-sm text-slate-500">{{ user.email }}{% if user.section %} &middot; {{ user.section }}{% endif %}{% if user.department %} &middot; {{ 'Place:' if user.section == 'Supporters' else 'Batch:' }} {{ user.department }}{% endif %}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
             <button type="button" onclick="openModal('bulkAddUserModal')"

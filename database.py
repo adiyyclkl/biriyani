@@ -199,6 +199,8 @@ def _init_postgres():
             donor_phone TEXT,
             donor_address TEXT,
             status TEXT NOT NULL DEFAULT 'Approved' CHECK (status IN ('Pending', 'Approved')),
+            payment_status TEXT NOT NULL DEFAULT 'Paid',
+            payment_method TEXT NOT NULL DEFAULT 'Cash',
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -224,6 +226,8 @@ def _init_postgres():
         conn.execute(stmt)
 
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT 'Students'")
+    conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Paid'")
+    conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'Cash'")
 
     preset_row = conn.execute("SELECT COUNT(*) AS cnt FROM donation_items").fetchone()
     if preset_row["cnt"] == 0:
@@ -317,6 +321,8 @@ def _init_sqlite():
             donor_phone TEXT,
             donor_address TEXT,
             status TEXT NOT NULL DEFAULT 'Approved' CHECK (status IN ('Pending', 'Approved')),
+            payment_status TEXT NOT NULL DEFAULT 'Paid',
+            payment_method TEXT NOT NULL DEFAULT 'Cash',
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
@@ -367,6 +373,10 @@ def _init_sqlite():
         cur.execute("ALTER TABLE donations ADD COLUMN donor_address TEXT")
     if "status" not in don_cols:
         cur.execute("ALTER TABLE donations ADD COLUMN status TEXT NOT NULL DEFAULT 'Approved'")
+    if "payment_status" not in don_cols:
+        cur.execute("ALTER TABLE donations ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'Paid'")
+    if "payment_method" not in don_cols:
+        cur.execute("ALTER TABLE donations ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'Cash'")
 
     preset_count = cur.execute("SELECT COUNT(*) FROM donation_items").fetchone()[0]
     if preset_count == 0:

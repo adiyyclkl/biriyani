@@ -45,7 +45,7 @@
                         <th class="px-4 py-3">Rank</th>
                         <th class="px-4 py-3">Volunteer</th>
                         <th class="px-4 py-3">Section</th>
-                        <th class="px-4 py-3">Department / Phone</th>
+                        <th class="px-4 py-3">Batch No / Place &amp; Phone</th>
                         <th class="px-4 py-3">Orders</th>
                         <th class="px-4 py-3">Packets Collected</th>
                         <th class="px-4 py-3">Order Value</th>
@@ -79,7 +79,12 @@
                             </span>
                         </td>
                         <td class="px-4 py-3.5 text-slate-600">
-                            <p>{{ v.department or '—' }}</p>
+                            <p>
+                                {% if v.department %}
+                                <span class="text-[10px] font-semibold uppercase text-slate-400">{{ 'Place:' if v.section == 'Supporters' else 'Batch:' }}</span>
+                                {{ v.department }}
+                                {% else %}—{% endif %}
+                            </p>
                             <p class="text-[11px] text-slate-400">{{ v.phone or '' }}</p>
                         </td>
                         <td class="px-4 py-3.5 font-semibold text-slate-700">{{ v.order_count }}</td>
@@ -147,7 +152,7 @@
                             <th class="px-3 py-2.5">Password *</th>
                             <th class="px-3 py-2.5 w-32">Section *</th>
                             <th class="px-3 py-2.5">Phone</th>
-                            <th class="px-3 py-2.5">Department</th>
+                            <th class="px-3 py-2.5" id="bulkDeptHeader">Admission Batch No / Place</th>
                             <th class="px-3 py-2.5">Email (Optional)</th>
                         </tr>
                     </thead>
@@ -158,14 +163,14 @@
                             <td class="p-2"><input type="text" name="username[]" placeholder="username" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2"><input type="text" name="password[]" placeholder="Min 4 chars" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2">
-                                <select name="section[]" class="bulk-vol-section w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                <select name="section[]" onchange="updateBulkRowBatchPlaceholder(this)" class="bulk-vol-section w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
                                     {% for sec in volunteer_sections %}
                                     <option value="{{ sec }}" {% if section_filter == sec %}selected{% endif %}>{{ sec }}</option>
                                     {% endfor %}
                                 </select>
                             </td>
                             <td class="p-2"><input type="text" name="phone[]" placeholder="98470..." class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
-                            <td class="p-2"><input type="text" name="department[]" placeholder="B.Tech CSE" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="text" name="department[]" placeholder="{{ 'Place' if section_filter == 'Supporters' else 'Admission Batch No' }}" class="bulk-vol-dept w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2"><input type="email" name="email[]" placeholder="Optional" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                         </tr>
                         {% endfor %}
@@ -210,22 +215,26 @@
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
-                    <input type="text" name="phone" placeholder="98470..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
-                    <input type="text" name="department" placeholder="B.Tech CSE" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
-                </div>
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-                <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Section *</label>
-                    <select name="section" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                    <select name="section" id="addVolSection" onchange="updateSingleVolBatchLabel()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
                         {% for sec in volunteer_sections %}
                         <option value="{{ sec }}" {% if section_filter == sec %}selected{% endif %}>{{ sec }}</option>
                         {% endfor %}
                     </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="addVolDeptLabel">
+                        {{ 'Place' if section_filter == 'Supporters' else 'Admission Batch No' }}
+                    </label>
+                    <input type="text" name="department" id="addVolDeptInput"
+                        placeholder="{{ 'e.g., Town Junction' if section_filter == 'Supporters' else 'e.g., 2024-27' }}"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                    <input type="text" name="phone" placeholder="98470..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Email (Optional)</label>
@@ -246,7 +255,27 @@
 function applySectionToAllBulkRows(sec) {
     document.querySelectorAll('.bulk-vol-section').forEach((sel) => {
         sel.value = sec;
+        updateBulkRowBatchPlaceholder(sel);
     });
+}
+function updateBulkRowBatchPlaceholder(sel) {
+    const row = sel.closest('tr');
+    const deptInp = row ? row.querySelector('.bulk-vol-dept') : null;
+    if (deptInp) {
+        deptInp.placeholder = sel.value === 'Supporters' ? 'Place' : 'Admission Batch No';
+    }
+}
+function updateSingleVolBatchLabel() {
+    const sec = document.getElementById('addVolSection').value;
+    const lbl = document.getElementById('addVolDeptLabel');
+    const inp = document.getElementById('addVolDeptInput');
+    if (sec === 'Supporters') {
+        lbl.textContent = 'Place';
+        inp.placeholder = 'e.g., Town Junction';
+    } else {
+        lbl.textContent = 'Admission Batch No';
+        inp.placeholder = 'e.g., 2024-27';
+    }
 }
 function addMoreBulkVolunteerRows(count) {
     const tbody = document.getElementById('bulkVolunteerRows');
