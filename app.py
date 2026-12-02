@@ -31,11 +31,17 @@ app.secret_key = os.getenv("SECRET_KEY", "dev-biriyani-challenge-secret-key")
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "biriyani2026")
 VOLUNTEER_SECTIONS = ("Students", "Madad", "Supporters")
+DONATION_SECTIONS = ("Students", "Madad", "Supporters", "Public")
 
 
 def normalize_section(val: str) -> str:
     val = (val or "").strip().title()
     return val if val in VOLUNTEER_SECTIONS else "Students"
+
+
+def normalize_donation_section(val: str) -> str:
+    val = (val or "").strip().title()
+    return val if val in DONATION_SECTIONS else "Public"
 
 
 def get_ingredient_image(name: str) -> str:
@@ -247,6 +253,7 @@ def public_donate():
     donor_name = (request.form.get("donor_name") or "").strip()
     donor_phone = (request.form.get("donor_phone") or "").strip()
     donor_address = (request.form.get("donor_address") or "").strip()
+    donor_section = normalize_donation_section(request.form.get("donor_section"))
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -261,10 +268,10 @@ def public_donate():
     conn = get_db()
     conn.execute(
         """
-        INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, donor_phone, donor_address, status, notes)
-        VALUES ('In-Kind', ?, ?, ?, ?, ?, ?, 'Pending', ?)
+        INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, donor_phone, donor_address, donor_section, status, notes)
+        VALUES ('In-Kind', ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)
         """,
-        (item_name, quantity, unit, donor_name, donor_phone, donor_address, notes),
+        (item_name, quantity, unit, donor_name, donor_phone, donor_address, donor_section, notes),
     )
     conn.commit()
     conn.close()
@@ -1465,10 +1472,15 @@ def admin_bulk_add_expenses():
 @app.route("/admin/donations")
 @admin_required
 def admin_donations():
+    section_filter = (request.args.get("section") or "").strip()
     conn = get_db()
-    donations = conn.execute(
-        "SELECT * FROM donations WHERE status = 'Approved' ORDER BY donation_type ASC, id DESC"
-    ).fetchall()
+    query = "SELECT * FROM donations WHERE status = 'Approved'"
+    params = []
+    if section_filter in DONATION_SECTIONS:
+        query += " AND donor_section = ?"
+        params.append(section_filter)
+    query += " ORDER BY donation_type ASC, id DESC"
+    donations = conn.execute(query, params).fetchall()
     pending_donations = conn.execute(
         "SELECT * FROM donations WHERE status = 'Pending' ORDER BY id DESC"
     ).fetchall()
@@ -1487,6 +1499,8 @@ def admin_donations():
         preset_items=preset_items,
         in_kind_count=in_kind_count,
         total_cash=total_cash,
+        section_filter=section_filter,
+        donation_sections=DONATION_SECTIONS,
     )
 
 
@@ -1539,6 +1553,8 @@ def admin_bulk_add_donations():
     quantities = request.form.getlist("quantity[]")
     units = request.form.getlist("unit[]")
     donors = request.form.getlist("donor_name[]")
+    d_sections = request.form.getlist("donor_section[]")
+    default_section = normalize_donation_section(request.form.get("default_section"))
     p_statuses = request.form.getlist("payment_status[]")
     p_methods = request.form.getlist("payment_method[]")
     notes_list = request.form.getlist("notes[]")
@@ -1551,6 +1567,7 @@ def admin_bulk_add_donations():
         item = (items[idx] if idx < len(items) else "").strip()
         unit = (units[idx] if idx < len(units) else "kg").strip() or "kg"
         donor = (donors[idx] or "").strip()
+        d_sec = normalize_donation_section(d_sections[idx] if idx < len(d_sections) and d_sections[idx] else default_section)
         p_status = p_statuses[idx] if idx < len(p_statuses) and p_statuses[idx] in ("Paid", "Unpaid") else "Paid"
         p_method = p_methods[idx] if idx < len(p_methods) and p_methods[idx] in ("Cash", "GPay") else "Cash"
         notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
@@ -1574,8 +1591,8 @@ def admin_bulk_add_donations():
             continue
 
         conn.execute(
-            "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, payment_status, payment_method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (d_type, item, qty, unit, donor, p_status, p_method, notes),
+            "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, donor_section, payment_status, payment_method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (d_type, item, qty, unit, donor, d_sec, p_status, p_method, notes),
         )
         added += 1
 
@@ -1655,6 +1672,7 @@ def admin_add_donation():
     item_name = (request.form.get("item_name") or "").strip()
     unit = (request.form.get("unit") or "kg").strip()
     donor_name = (request.form.get("donor_name") or "").strip()
+    donor_section = normalize_donation_section(request.form.get("donor_section"))
     p_status = request.form.get("payment_status", "Paid")
     p_method = request.form.get("payment_method", "Cash")
     if p_status not in ("Paid", "Unpaid"):
@@ -1681,8 +1699,8 @@ def admin_add_donation():
 
     conn = get_db()
     conn.execute(
-        "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, payment_status, payment_method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (donation_type, item_name, quantity, unit, donor_name, p_status, p_method, notes),
+        "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, donor_section, payment_status, payment_method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (donation_type, item_name, quantity, unit, donor_name, donor_section, p_status, p_method, notes),
     )
     conn.commit()
     conn.close()
@@ -1697,6 +1715,7 @@ def admin_edit_donation(donation_id):
     item_name = (request.form.get("item_name") or "").strip()
     unit = (request.form.get("unit") or "kg").strip()
     donor_name = (request.form.get("donor_name") or "").strip()
+    donor_section = normalize_donation_section(request.form.get("donor_section"))
     p_status = request.form.get("payment_status", "Paid")
     p_method = request.form.get("payment_method", "Cash")
     if p_status not in ("Paid", "Unpaid"):
@@ -1721,8 +1740,8 @@ def admin_edit_donation(donation_id):
 
     conn = get_db()
     conn.execute(
-        "UPDATE donations SET donation_type = ?, item_name = ?, quantity = ?, unit = ?, donor_name = ?, payment_status = ?, payment_method = ?, notes = ? WHERE id = ?",
-        (donation_type, item_name, quantity, unit, donor_name, p_status, p_method, notes, donation_id),
+        "UPDATE donations SET donation_type = ?, item_name = ?, quantity = ?, unit = ?, donor_name = ?, donor_section = ?, payment_status = ?, payment_method = ?, notes = ? WHERE id = ?",
+        (donation_type, item_name, quantity, unit, donor_name, donor_section, p_status, p_method, notes, donation_id),
     )
     conn.commit()
     conn.close()

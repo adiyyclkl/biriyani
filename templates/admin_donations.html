@@ -41,6 +41,22 @@
         </div>
     </div>
 
+    <!-- Section Filter Bar (Students, Madad, Supporters, Public) -->
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="{{ url_for('admin_donations') }}"
+           class="px-3.5 py-1.5 rounded-full text-xs font-semibold border transition
+           {% if not section_filter %} bg-slate-900 text-white border-slate-900 {% else %} bg-white text-slate-600 border-slate-200 hover:bg-slate-50 {% endif %}">
+            All Sections
+        </a>
+        {% for sec in donation_sections %}
+        <a href="{{ url_for('admin_donations', section=sec) }}"
+           class="px-3.5 py-1.5 rounded-full text-xs font-semibold border transition
+           {% if section_filter == sec %} bg-emerald-700 text-white border-emerald-700 {% else %} bg-white text-slate-600 border-slate-200 hover:bg-slate-50 {% endif %}">
+            {{ sec }}
+        </a>
+        {% endfor %}
+    </div>
+
     <!-- Pending Donation Requests (from Public "Donate This" button) -->
     {% if pending_donations %}
     <div class="bg-amber-50/80 rounded-2xl border border-amber-200 overflow-hidden shadow-xs">
@@ -114,6 +130,7 @@
                         <th class="px-4 py-3">Item / Contribution</th>
                         <th class="px-4 py-3">Quantity / Amount</th>
                         <th class="px-4 py-3">Donor Name</th>
+                        <th class="px-4 py-3">Section</th>
                         <th class="px-4 py-3">Payment / Mode</th>
                         <th class="px-4 py-3">Notes</th>
                         <th class="px-4 py-3 text-right">Actions</th>
@@ -139,6 +156,15 @@
                         </td>
                         <td class="px-4 py-3.5 font-medium text-slate-700">{{ d.donor_name }}</td>
                         <td class="px-4 py-3.5">
+                            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold
+                                {% if d.donor_section == 'Madad' %} bg-violet-50 text-violet-700
+                                {% elif d.donor_section == 'Supporters' %} bg-sky-50 text-sky-700
+                                {% elif d.donor_section == 'Students' %} bg-emerald-50 text-emerald-700
+                                {% else %} bg-slate-100 text-slate-600 {% endif %}">
+                                {{ d.donor_section or 'Public' }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3.5">
                             <span class="px-2.5 py-1 rounded-full font-semibold
                                 {% if d.payment_status == 'Unpaid' %} bg-amber-100 text-amber-800
                                 {% else %} bg-emerald-50 text-emerald-700 {% endif %}">
@@ -163,7 +189,7 @@
                             </form>
                             {% endif %}
                             <button type="button"
-                                onclick='openEditDonation({{ d.id }}, {{ d.donation_type|tojson }}, {{ d.item_name|tojson }}, {{ d.quantity }}, {{ d.unit|tojson }}, {{ d.donor_name|tojson }}, {{ (d.payment_status or "Paid")|tojson }}, {{ (d.payment_method or "Cash")|tojson }}, {{ (d.notes or "")|tojson }})'
+                                onclick='openEditDonation({{ d.id }}, {{ d.donation_type|tojson }}, {{ d.item_name|tojson }}, {{ d.quantity }}, {{ d.unit|tojson }}, {{ d.donor_name|tojson }}, {{ (d.donor_section or "Public")|tojson }}, {{ (d.payment_status or "Paid")|tojson }}, {{ (d.payment_method or "Cash")|tojson }}, {{ (d.notes or "")|tojson }})'
                                 class="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100">
                                 Edit
                             </button>
@@ -174,7 +200,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="7" class="px-4 py-10 text-center text-sm text-slate-400">No donations recorded yet.</td>
+                        <td colspan="8" class="px-4 py-10 text-center text-sm text-slate-400">No donations recorded yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -254,8 +280,17 @@
         </div>
 
         <form action="{{ url_for('admin_bulk_add_donations') }}" method="POST" class="flex-1 flex flex-col overflow-hidden space-y-4">
+            <div class="flex flex-wrap items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <label class="text-xs font-semibold text-slate-700">Apply Section to All Rows:</label>
+                <select name="default_section" onchange="applyDonationSectionToAll(this.value)"
+                    class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold">
+                    {% for sec in donation_sections %}
+                    <option value="{{ sec }}" {% if section_filter == sec %}selected{% endif %}>{{ sec }}</option>
+                    {% endfor %}
+                </select>
+            </div>
             <div class="overflow-y-auto overflow-x-auto border border-slate-200 rounded-xl">
-                <table class="w-full text-left border-collapse min-w-[780px]">
+                <table class="w-full text-left border-collapse min-w-[900px]">
                     <thead>
                         <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                             <th class="px-3 py-2.5 w-28">Type</th>
@@ -263,6 +298,7 @@
                             <th class="px-3 py-2.5 w-24">Qty/Amt *</th>
                             <th class="px-3 py-2.5 w-24">Unit</th>
                             <th class="px-3 py-2.5">Donor Name *</th>
+                            <th class="px-3 py-2.5 w-28">Section</th>
                             <th class="px-3 py-2.5 w-24">Status</th>
                             <th class="px-3 py-2.5 w-24">Mode</th>
                             <th class="px-3 py-2.5">Notes</th>
@@ -289,6 +325,13 @@
                             <td class="p-2"><input type="number" step="0.01" min="0.01" name="quantity[]" placeholder="0" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2"><input type="text" name="unit[]" value="kg" class="bulk-unit-input w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2"><input type="text" name="donor_name[]" placeholder="Donor Name" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2">
+                                <select name="donor_section[]" class="bulk-don-section w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
+                                    {% for sec in donation_sections %}
+                                    <option value="{{ sec }}" {% if section_filter == sec %}selected{% endif %}>{{ sec }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
                             <td class="p-2">
                                 <select name="payment_status[]" class="w-full px-2 py-2 rounded-lg border border-slate-200 bg-white">
                                     <option value="Paid">Paid</option>
@@ -359,9 +402,19 @@
                     <input type="text" name="unit" id="ad_unit" value="{{ preset_items[0].default_unit if preset_items else 'kg' }}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
                 </div>
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">Donor Name *</label>
-                <input type="text" name="donor_name" required placeholder="e.g., K. Madhavan & Family" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Donor Name *</label>
+                    <input type="text" name="donor_name" required placeholder="e.g., K. Madhavan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Section</label>
+                    <select name="donor_section" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        {% for sec in donation_sections %}
+                        <option value="{{ sec }}" {% if section_filter == sec %}selected{% endif %}>{{ sec }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
@@ -420,9 +473,19 @@
                     <input type="text" name="unit" id="ed_unit" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
                 </div>
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">Donor Name *</label>
-                <input type="text" name="donor_name" id="ed_donor" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Donor Name *</label>
+                    <input type="text" name="donor_name" id="ed_donor" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Section</label>
+                    <select name="donor_section" id="ed_section" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        {% for sec in donation_sections %}
+                        <option value="{{ sec }}">{{ sec }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
@@ -455,17 +518,23 @@
 
 {% block scripts %}
 <script>
-function openEditDonation(id, dtype, item, qty, unit, donor, pstatus, pmethod, notes) {
+function openEditDonation(id, dtype, item, qty, unit, donor, dsec, pstatus, pmethod, notes) {
     document.getElementById('editDonationForm').action = `/admin/donations/${id}/edit`;
     document.getElementById('ed_type').value = dtype;
     document.getElementById('ed_item').value = item;
     document.getElementById('ed_qty').value = qty;
     document.getElementById('ed_unit').value = unit;
     document.getElementById('ed_donor').value = donor;
+    document.getElementById('ed_section').value = dsec || 'Public';
     document.getElementById('ed_pstatus').value = pstatus || 'Paid';
     document.getElementById('ed_pmethod').value = pmethod || 'Cash';
     document.getElementById('ed_notes').value = notes;
     openModal('editDonationModal');
+}
+function applyDonationSectionToAll(sec) {
+    document.querySelectorAll('.bulk-don-section').forEach((sel) => {
+        sel.value = sec;
+    });
 }
 
 function syncSingleDonationItem() {
