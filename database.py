@@ -82,6 +82,9 @@ def init_db():
             quantity REAL NOT NULL CHECK (quantity > 0),
             unit TEXT NOT NULL,
             donor_name TEXT NOT NULL,
+            donor_phone TEXT,
+            donor_address TEXT,
+            status TEXT NOT NULL DEFAULT 'Approved' CHECK (status IN ('Pending', 'Approved')),
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
@@ -91,6 +94,7 @@ def init_db():
             name TEXT UNIQUE NOT NULL,
             default_unit TEXT NOT NULL DEFAULT 'kg',
             expected_qty REAL NOT NULL DEFAULT 0,
+            show_on_home INTEGER NOT NULL DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         """
@@ -104,7 +108,7 @@ def init_db():
         cur.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
     cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL")
 
-    # Safe migration: add expected_qty to donation_items if missing
+    # Safe migration: add expected_qty and show_on_home to donation_items if missing
     di_cols = [r["name"] for r in cur.execute("PRAGMA table_info(donation_items)").fetchall()]
     if "expected_qty" not in di_cols:
         cur.execute("ALTER TABLE donation_items ADD COLUMN expected_qty REAL NOT NULL DEFAULT 0")
@@ -120,6 +124,17 @@ def init_db():
         }
         for item_name, exp_val in default_expected.items():
             cur.execute("UPDATE donation_items SET expected_qty = ? WHERE name = ?", (exp_val, item_name))
+    if "show_on_home" not in di_cols:
+        cur.execute("ALTER TABLE donation_items ADD COLUMN show_on_home INTEGER NOT NULL DEFAULT 1")
+
+    # Safe migration: add donor_phone, donor_address, status to donations if missing
+    don_cols = [r["name"] for r in cur.execute("PRAGMA table_info(donations)").fetchall()]
+    if "donor_phone" not in don_cols:
+        cur.execute("ALTER TABLE donations ADD COLUMN donor_phone TEXT")
+    if "donor_address" not in don_cols:
+        cur.execute("ALTER TABLE donations ADD COLUMN donor_address TEXT")
+    if "status" not in don_cols:
+        cur.execute("ALTER TABLE donations ADD COLUMN status TEXT NOT NULL DEFAULT 'Approved'")
 
     # Seed preset donation items if empty
     preset_count = cur.execute("SELECT COUNT(*) FROM donation_items").fetchone()[0]

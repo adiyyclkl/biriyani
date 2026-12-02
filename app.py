@@ -161,19 +161,20 @@ def index():
     total_expenses = sum(float(e["amount"]) for e in expenses)
 
     donations = conn.execute(
-        "SELECT * FROM donations ORDER BY donation_type ASC, id DESC"
+        "SELECT * FROM donations WHERE status = 'Approved' ORDER BY donation_type ASC, id DESC"
     ).fetchall()
     in_kind_donations = [d for d in donations if d["donation_type"] == "In-Kind"]
     cash_donations = [d for d in donations if d["donation_type"] == "Cash"]
     total_cash_donations = sum(float(d["quantity"]) for d in cash_donations)
 
-    # Specific items: Current Received vs Expected Target
+    # Specific items: Only Admin-allowed (show_on_home = 1), summing Approved donations
     preset_rows = conn.execute(
         """
         SELECT pi.id, pi.name, pi.default_unit, pi.expected_qty,
-               COALESCE(SUM(CASE WHEN d.donation_type = 'In-Kind' THEN d.quantity ELSE 0 END), 0) AS received_qty
+               COALESCE(SUM(CASE WHEN d.donation_type = 'In-Kind' AND d.status = 'Approved' THEN d.quantity ELSE 0 END), 0) AS received_qty
         FROM donation_items pi
         LEFT JOIN donations d ON LOWER(d.item_name) = LOWER(pi.name)
+        WHERE pi.show_on_home = 1
         GROUP BY pi.id
         ORDER BY pi.id ASC
         """
@@ -213,6 +214,39 @@ def index():
         total_cash_donations=total_cash_donations,
         specific_items_progress=specific_items_progress,
     )
+
+
+@app.route("/public/donate", methods=["POST"])
+def public_donate():
+    item_name = (request.form.get("item_name") or "").strip()
+    unit = (request.form.get("unit") or "kg").strip() or "kg"
+    donor_name = (request.form.get("donor_name") or "").strip()
+    donor_phone = (request.form.get("donor_phone") or "").strip()
+    donor_address = (request.form.get("donor_address") or "").strip()
+    notes = (request.form.get("notes") or "").strip()
+
+    try:
+        quantity = float(request.form.get("quantity", 0))
+    except ValueError:
+        quantity = 0
+
+    if not item_name or quantity <= 0 or not donor_name or not donor_phone or not donor_address:
+        flash("Please fill in Quantity (> 0), Your Name, Phone Number, and Address.", "error")
+        return redirect(url_for("index"))
+
+    conn = get_db()
+    conn.execute(
+        """
+        INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, donor_phone, donor_address, status, notes)
+        VALUES ('In-Kind', ?, ?, ?, ?, ?, ?, 'Pending', ?)
+        """,
+        (item_name, quantity, unit, donor_name, donor_phone, donor_address, notes),
+    )
+    conn.commit()
+    conn.close()
+
+    flash(f"Thank you, {donor_name}! Your donation of {quantity:g} {unit} {item_name} has been submitted for Admin approval.", "success")
+    return redirect(url_for("index"))
 
 
 # ---------------------------------------------------------------------------
@@ -1400,7 +1434,10 @@ def admin_bulk_add_expenses():
 def admin_donations():
     conn = get_db()
     donations = conn.execute(
-        "SELECT * FROM donations ORDER BY donation_type ASC, id DESC"
+        "SELECT * FROM donations WHERE status = 'Approved' ORDER BY donation_type ASC, id DESC"
+    ).fetchall()
+    pending_donations = conn.execute(
+        "SELECT * FROM donations WHERE status = 'Pending' ORDER BY id DESC"
     ).fetchall()
     preset_items = conn.execute(
         "SELECT * FROM donation_items ORDER BY name ASC"
@@ -1413,10 +1450,52 @@ def admin_donations():
         "admin_donations.html",
         active_page="donations",
         donations=donations,
+        pending_donations=pending_donations,
         preset_items=preset_items,
         in_kind_count=in_kind_count,
         total_cash=total_cash,
     )
+
+
+@app.route("/admin/donations/<int:donation_id>/approve", methods=["POST"])
+@admin_required
+def admin_approve_donation(donation_id):
+    conn = get_db()
+    d = conn.execute("SELECT * FROM donations WHERE id = ?", (donation_id,)).fetchone()
+    if d:
+        conn.execute("UPDATE donations SET status = 'Approved' WHERE id = ?", (donation_id,))
+        conn.commit()
+        flash(f"Approved donation: {d['quantity']:g} {d['unit']} {d['item_name']} from {d['donor_name']}. Added to live totals!", "success")
+    conn.close()
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/<int:donation_id>/reject", methods=["POST"])
+@admin_required
+def admin_reject_donation(donation_id):
+    conn = get_db()
+    conn.execute("DELETE FROM donations WHERE id = ? AND status = 'Pending'", (donation_id,))
+    conn.commit()
+    conn.close()
+    flash("Pending donation request rejected and removed.", "info")
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/items/<int:item_id>/toggle-home", methods=["POST"])
+@admin_required
+def admin_toggle_donation_item_home(item_id):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM donation_items WHERE id = ?", (item_id,)).fetchone()
+    if row:
+        new_val = 0 if row["show_on_home"] else 1
+        conn.execute("UPDATE donation_items SET show_on_home = ? WHERE id = ?", (new_val, item_id))
+        conn.commit()
+        flash(
+            f"'{row['name']}' is now {'shown on Home Page' if new_val else 'hidden from Home Page'}.",
+            "success" if new_val else "info",
+        )
+    conn.close()
+    return redirect(url_for("admin_donations"))
 
 
 @app.route("/admin/donations/bulk-add", methods=["POST"])
