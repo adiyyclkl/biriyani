@@ -200,7 +200,7 @@ def _init_postgres():
             donor_address TEXT,
             donor_section TEXT NOT NULL DEFAULT 'Public',
             status TEXT NOT NULL DEFAULT 'Approved' CHECK (status IN ('Pending', 'Approved')),
-            payment_status TEXT NOT NULL DEFAULT 'Paid',
+            payment_status TEXT NOT NULL DEFAULT 'Unpaid',
             payment_method TEXT NOT NULL DEFAULT 'Cash',
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -227,7 +227,7 @@ def _init_postgres():
         conn.execute(stmt)
 
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT 'Students'")
-    conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Paid'")
+    conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Unpaid'")
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'Cash'")
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS donor_section TEXT NOT NULL DEFAULT 'Public'")
 
@@ -324,7 +324,7 @@ def _init_sqlite():
             donor_address TEXT,
             donor_section TEXT NOT NULL DEFAULT 'Public',
             status TEXT NOT NULL DEFAULT 'Approved' CHECK (status IN ('Pending', 'Approved')),
-            payment_status TEXT NOT NULL DEFAULT 'Paid',
+            payment_status TEXT NOT NULL DEFAULT 'Unpaid',
             payment_method TEXT NOT NULL DEFAULT 'Cash',
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -377,7 +377,7 @@ def _init_sqlite():
     if "status" not in don_cols:
         cur.execute("ALTER TABLE donations ADD COLUMN status TEXT NOT NULL DEFAULT 'Approved'")
     if "payment_status" not in don_cols:
-        cur.execute("ALTER TABLE donations ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'Paid'")
+        cur.execute("ALTER TABLE donations ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'Unpaid'")
     if "payment_method" not in don_cols:
         cur.execute("ALTER TABLE donations ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'Cash'")
     if "donor_section" not in don_cols:

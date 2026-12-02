@@ -10,6 +10,10 @@
             <p class="text-xs text-slate-500 mt-0.5">All changes automatically recalculate Total Expenses on the Public Page.</p>
         </div>
         <div class="flex items-center gap-2.5">
+            <button type="button" onclick="openModal('importExpensesExcelModal')"
+                class="px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition">
+                Import Excel
+            </button>
             <button type="button" onclick="openModal('bulkAddExpenseModal')"
                 class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
                 + Bulk Add
@@ -78,6 +82,29 @@
                 </tbody>
             </table>
         </div>
+    </div>
+</div>
+
+<!-- Import Expenses Excel Modal -->
+<div id="importExpensesExcelModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Import Expenses from Excel</h3>
+            <button type="button" onclick="closeModal('importExpensesExcelModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+        <p class="text-xs text-slate-500">Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file with your expense entries.</p>
+        <a href="{{ url_for('admin_expenses_sample_excel') }}"
+           class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100">
+            &darr; Download Sample Excel (.xlsx)
+        </a>
+        <form action="{{ url_for('admin_expenses_import_excel') }}" method="POST" enctype="multipart/form-data" class="space-y-4 pt-1">
+            <input type="file" name="excel_file" accept=".xlsx,.csv" required
+                class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200">
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeModal('importExpensesExcelModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Upload &amp; Import</button>
+            </div>
+        </form>
     </div>
 </div>
 

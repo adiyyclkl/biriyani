@@ -22,6 +22,7 @@ from flask import (
 )
 
 from database import get_db, get_settings, init_db
+from excel_utils import build_sample_excel, read_spreadsheet_rows
 
 load_dotenv()
 
@@ -1326,6 +1327,64 @@ def admin_export_orders():
     )
 
 
+@app.route("/admin/orders/sample-excel")
+@admin_required
+def admin_orders_sample_excel():
+    headers = ["Customer Name", "Phone", "Packets", "Place", "Payment Status", "Payment Method", "Delivery Status", "Notes"]
+    sample = [
+        ["Anandhu S.", "9847011223", 5, "Boys Hostel Block A", "Pending", "Cash", "Pending", "Deliver at 12:30 PM"],
+        ["Meera Nair", "9847022334", 10, "Ladies Hostel", "Paid", "UPI", "Pending", ""],
+    ]
+    return build_sample_excel(headers, sample, "orders_sample.xlsx")
+
+
+@app.route("/admin/orders/import-excel", methods=["POST"])
+@admin_required
+def admin_orders_import_excel():
+    file = request.files.get("excel_file")
+    if not file or not file.filename:
+        flash("Please choose an .xlsx or .csv file to upload.", "error")
+        return redirect(url_for("admin_orders"))
+    try:
+        rows = read_spreadsheet_rows(file)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("admin_orders"))
+
+    conn = get_db()
+    packet_price = float(get_settings(conn)["packet_price"])
+    added = 0
+    for r in rows:
+        name = r.get("customer name") or r.get("name") or ""
+        phone = r.get("phone") or ""
+        place = r.get("place") or r.get("address") or ""
+        try:
+            qty = int(float(r.get("packets") or r.get("quantity") or 0))
+        except ValueError:
+            qty = 0
+        if not name or not phone or not place or qty <= 0:
+            continue
+        p_status = r.get("payment status") or "Pending"
+        p_status = p_status.title() if p_status.title() in ("Paid", "Pending") else "Pending"
+        p_method = r.get("payment method") or "Cash"
+        p_method = "UPI" if p_method.upper() == "UPI" else "Cash"
+        d_status = r.get("delivery status") or "Pending"
+        d_status = d_status.title() if d_status.title() in ("Delivered", "Pending") else "Pending"
+        notes = r.get("notes") or ""
+        conn.execute(
+            """
+            INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (None, name, phone, qty, qty * packet_price, place, p_status, p_method, d_status, notes),
+        )
+        added += 1
+    conn.commit()
+    conn.close()
+    flash(f"Imported {added} order(s) from Excel/CSV!", "success" if added else "warning")
+    return redirect(url_for("admin_orders"))
+
+
 # ---------------------------------------------------------------------------
 # 3d. Admin Expenses Management
 # ---------------------------------------------------------------------------
@@ -1466,6 +1525,56 @@ def admin_bulk_add_expenses():
     return redirect(url_for("admin_expenses"))
 
 
+@app.route("/admin/expenses/sample-excel")
+@admin_required
+def admin_expenses_sample_excel():
+    headers = ["Title", "Category", "Amount", "Date", "Notes"]
+    today = datetime.now().strftime("%Y-%m-%d")
+    sample = [
+        ["Fresh Chicken 40 kg", "Ingredients", 8000, today, "Wholesale market"],
+        ["Food Boxes 500 pcs", "Packaging", 2200, today, "Biodegradable boxes"],
+    ]
+    return build_sample_excel(headers, sample, "expenses_sample.xlsx")
+
+
+@app.route("/admin/expenses/import-excel", methods=["POST"])
+@admin_required
+def admin_expenses_import_excel():
+    file = request.files.get("excel_file")
+    if not file or not file.filename:
+        flash("Please choose an .xlsx or .csv file to upload.", "error")
+        return redirect(url_for("admin_expenses"))
+    try:
+        rows = read_spreadsheet_rows(file)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("admin_expenses"))
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    conn = get_db()
+    added = 0
+    for r in rows:
+        title = r.get("title") or ""
+        try:
+            amt = float(r.get("amount") or -1)
+        except ValueError:
+            amt = -1
+        if not title or amt < 0:
+            continue
+        cat = r.get("category") or "Ingredients"
+        exp_date = r.get("date") or today
+        notes = r.get("notes") or ""
+        conn.execute(
+            "INSERT INTO expenses (title, category, amount, expense_date, notes) VALUES (?, ?, ?, ?, ?)",
+            (title, cat, amt, exp_date[:10], notes),
+        )
+        added += 1
+    conn.commit()
+    conn.close()
+    flash(f"Imported {added} expense(s) from Excel/CSV!", "success" if added else "warning")
+    return redirect(url_for("admin_expenses"))
+
+
 # ---------------------------------------------------------------------------
 # 3e. Admin Donations Management
 # ---------------------------------------------------------------------------
@@ -1568,7 +1677,7 @@ def admin_bulk_add_donations():
         unit = (units[idx] if idx < len(units) else "kg").strip() or "kg"
         donor = (donors[idx] or "").strip()
         d_sec = normalize_donation_section(d_sections[idx] if idx < len(d_sections) and d_sections[idx] else default_section)
-        p_status = p_statuses[idx] if idx < len(p_statuses) and p_statuses[idx] in ("Paid", "Unpaid") else "Paid"
+        p_status = p_statuses[idx] if idx < len(p_statuses) and p_statuses[idx] in ("Paid", "Unpaid") else "Unpaid"
         p_method = p_methods[idx] if idx < len(p_methods) and p_methods[idx] in ("Cash", "GPay") else "Cash"
         notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
 
@@ -1673,10 +1782,10 @@ def admin_add_donation():
     unit = (request.form.get("unit") or "kg").strip()
     donor_name = (request.form.get("donor_name") or "").strip()
     donor_section = normalize_donation_section(request.form.get("donor_section"))
-    p_status = request.form.get("payment_status", "Paid")
+    p_status = request.form.get("payment_status", "Unpaid")
     p_method = request.form.get("payment_method", "Cash")
     if p_status not in ("Paid", "Unpaid"):
-        p_status = "Paid"
+        p_status = "Unpaid"
     if p_method not in ("Cash", "GPay"):
         p_method = "Cash"
     notes = (request.form.get("notes") or "").strip()
@@ -1716,10 +1825,10 @@ def admin_edit_donation(donation_id):
     unit = (request.form.get("unit") or "kg").strip()
     donor_name = (request.form.get("donor_name") or "").strip()
     donor_section = normalize_donation_section(request.form.get("donor_section"))
-    p_status = request.form.get("payment_status", "Paid")
+    p_status = request.form.get("payment_status", "Unpaid")
     p_method = request.form.get("payment_method", "Cash")
     if p_status not in ("Paid", "Unpaid"):
-        p_status = "Paid"
+        p_status = "Unpaid"
     if p_method not in ("Cash", "GPay"):
         p_method = "Cash"
     notes = (request.form.get("notes") or "").strip()
@@ -1782,6 +1891,61 @@ def admin_delete_donation(donation_id):
     conn.commit()
     conn.close()
     flash("Donation deleted.", "info")
+    return redirect(url_for("admin_donations"))
+
+
+@app.route("/admin/donations/sample-excel")
+@admin_required
+def admin_donations_sample_excel():
+    headers = ["Type", "Item Name", "Quantity", "Unit", "Donor Name", "Section", "Payment Status", "Payment Mode", "Notes"]
+    sample = [
+        ["In-Kind", "Ulli (Onion)", 25, "kg", "K. Madhavan", "Supporters", "Unpaid", "Cash", "To be delivered"],
+        ["Cash", "Cash Contribution", 2000, "INR", "2024 Batch", "Students", "Unpaid", "GPay", ""],
+    ]
+    return build_sample_excel(headers, sample, "donations_sample.xlsx")
+
+
+@app.route("/admin/donations/import-excel", methods=["POST"])
+@admin_required
+def admin_donations_import_excel():
+    file = request.files.get("excel_file")
+    if not file or not file.filename:
+        flash("Please choose an .xlsx or .csv file to upload.", "error")
+        return redirect(url_for("admin_donations"))
+    try:
+        rows = read_spreadsheet_rows(file)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("admin_donations"))
+
+    conn = get_db()
+    added = 0
+    for r in rows:
+        d_type = r.get("type") or "In-Kind"
+        d_type = "Cash" if d_type.lower() == "cash" else "In-Kind"
+        item = r.get("item name") or ("Cash Contribution" if d_type == "Cash" else "")
+        unit = "INR" if d_type == "Cash" else (r.get("unit") or "kg")
+        donor = r.get("donor name") or ""
+        try:
+            qty = float(r.get("quantity") or 0)
+        except ValueError:
+            qty = 0
+        if not item or not donor or qty <= 0:
+            continue
+        d_sec = normalize_donation_section(r.get("section") or "Public")
+        p_status = r.get("payment status") or "Unpaid"
+        p_status = p_status.title() if p_status.title() in ("Paid", "Unpaid") else "Unpaid"
+        p_mode = r.get("payment mode") or "Cash"
+        p_mode = "GPay" if p_mode.lower() == "gpay" else "Cash"
+        notes = r.get("notes") or ""
+        conn.execute(
+            "INSERT INTO donations (donation_type, item_name, quantity, unit, donor_name, donor_section, payment_status, payment_method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (d_type, item, qty, unit, donor, d_sec, p_status, p_mode, notes),
+        )
+        added += 1
+    conn.commit()
+    conn.close()
+    flash(f"Imported {added} donation(s) from Excel/CSV!", "success" if added else "warning")
     return redirect(url_for("admin_donations"))
 
 
@@ -1916,6 +2080,65 @@ def admin_bulk_add_volunteers():
         if skipped:
             msg += f" ({skipped} skipped due to missing/duplicate details.)"
         flash(msg, "success")
+    return redirect(url_for("admin_volunteers"))
+
+
+@app.route("/admin/volunteers/sample-excel")
+@admin_required
+def admin_volunteers_sample_excel():
+    headers = ["Full Name", "Username", "Password", "Section", "Batch or Place", "Phone", "Email"]
+    sample = [
+        ["Arjun Menon", "arjun_24", "pass123", "Students", "2024-27", "9847011223", "arjun@gmail.com"],
+        ["Muhammed Ali", "madad_ali", "pass123", "Madad", "2023-26", "9847022334", ""],
+        ["K. Rahim", "supp_rahim", "pass123", "Supporters", "Town Junction", "9847033445", ""],
+    ]
+    return build_sample_excel(headers, sample, "volunteers_sample.xlsx")
+
+
+@app.route("/admin/volunteers/import-excel", methods=["POST"])
+@admin_required
+def admin_volunteers_import_excel():
+    file = request.files.get("excel_file")
+    if not file or not file.filename:
+        flash("Please choose an .xlsx or .csv file to upload.", "error")
+        return redirect(url_for("admin_volunteers"))
+    try:
+        rows = read_spreadsheet_rows(file)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("admin_volunteers"))
+
+    conn = get_db()
+    added = 0
+    skipped = 0
+    for r in rows:
+        name = r.get("full name") or r.get("name") or ""
+        username = (r.get("username") or "").lower()
+        password = r.get("password") or ""
+        if not name or not username or len(password) < 4:
+            skipped += 1
+            continue
+        sec = normalize_section(r.get("section") or "Students")
+        dept = r.get("batch or place") or r.get("batch") or r.get("place") or ""
+        phone = r.get("phone") or ""
+        email = (r.get("email") or "").lower() or f"{username}@volunteer.local"
+        if conn.execute("SELECT id FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?", (username, email)).fetchone():
+            skipped += 1
+            continue
+        conn.execute(
+            """
+            INSERT INTO users (name, email, phone, department, section, username, password_hash, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+            """,
+            (name, email, phone, dept, sec, username, generate_password_hash(password)),
+        )
+        added += 1
+    conn.commit()
+    conn.close()
+    msg = f"Imported {added} volunteer(s) from Excel/CSV!"
+    if skipped:
+        msg += f" ({skipped} skipped due to missing/duplicate details.)"
+    flash(msg, "success" if added else "warning")
     return redirect(url_for("admin_volunteers"))
 
 
