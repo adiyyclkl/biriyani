@@ -1,9 +1,12 @@
 import csv
 import io
+import json
 import os
 import re
 import secrets
 import smtplib
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from functools import wraps
@@ -728,6 +731,12 @@ def user_bulk_payment():
             valid_ids + [session["user_id"]],
         )
         msg = f"{cur.rowcount} order(s) marked as Paid (UPI)."
+    elif action == "delete":
+        cur = conn.execute(
+            f"DELETE FROM orders WHERE id IN ({placeholders}) AND volunteer_id = ?",
+            valid_ids + [session["user_id"]],
+        )
+        msg = f"{cur.rowcount} order(s) deleted."
     else:
         cur = conn.execute(
             f"UPDATE orders SET payment_status = 'Pending' WHERE id IN ({placeholders}) AND volunteer_id = ?",
@@ -738,6 +747,23 @@ def user_bulk_payment():
     conn.commit()
     conn.close()
     flash(msg, "success")
+    return redirect(url_for("user_dashboard"))
+
+
+@app.route("/user/orders/<int:order_id>/delete", methods=["POST"])
+@volunteer_required
+def user_delete_order(order_id):
+    conn = get_db()
+    cur = conn.execute(
+        "DELETE FROM orders WHERE id = ? AND volunteer_id = ?",
+        (order_id, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    if cur.rowcount:
+        flash(f"Order #{order_id} deleted.", "info")
+    else:
+        flash("Order not found or you do not have permission to delete it.", "error")
     return redirect(url_for("user_dashboard"))
 
 

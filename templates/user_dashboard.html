@@ -171,6 +171,10 @@
                             class="px-3 py-1.5 rounded-full bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-semibold transition">
                             Mark Pending
                         </button>
+                        <button type="button" onclick="if(confirm('Delete selected order(s)?')) submitUserBulkPayment('delete')"
+                            class="px-3 py-1.5 rounded-full bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold transition">
+                            Delete
+                        </button>
                     </div>
                 </div>
 
@@ -212,7 +216,12 @@
                                         {{ o.payment_status }} &middot; {{ o.payment_method }}
                                     </button>
                                 </td>
-                                <td class="px-4 py-3.5 text-right">
+                                <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1">
+                                    <button type="submit" formaction="{{ url_for('user_delete_order', order_id=o.id) }}" formmethod="POST"
+                                        onclick="return confirm('Delete order #{{ o.id }}?');"
+                                        class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold">
+                                        Del
+                                    </button>
                                     <button type="button"
                                         onclick='openEditUserOrder({{ o.id }}, {{ o.customer_name|tojson }}, {{ o.phone|tojson }}, {{ o.quantity }}, {{ o.place|tojson }}, {{ o.payment_status|tojson }}, {{ o.payment_method|tojson }}, {{ (o.notes or "")|tojson }})'
                                         class="px-3 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100">
