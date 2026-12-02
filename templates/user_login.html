@@ -1,210 +1,94 @@
-{% extends "base_public.html" %}
-
-{% block title %}Volunteer Login — {{ site_settings.event_name }}{% endblock %}
-
-{% block content %}
-{% set active_tab = 'otp' if pending_email else request.args.get('tab', 'login') %}
-<div class="max-w-md mx-auto px-4 py-10 sm:py-14">
-    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
-        <div class="text-center space-y-2">
-            <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-                </svg>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Volunteer Login — {{ site_settings.event_name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+    <style>
+        .login-canvas {
+            background: radial-gradient(circle at 15% 20%, #e4edf5 0%, #d5e1ec 45%, #c5d4e3 100%);
+        }
+    </style>
+</head>
+<body class="login-canvas min-h-screen flex flex-col items-center justify-center p-4">
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="w-full max-w-[390px] mb-3 space-y-2">
+            {% for category, message in messages %}
+            <div data-flash class="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white/95 border text-xs font-semibold shadow-sm
+                {% if category == 'success' %} border-emerald-200 text-emerald-800
+                {% elif category == 'error' %} border-rose-200 text-rose-700
+                {% else %} border-slate-200 text-slate-700 {% endif %}">
+                <span>{{ message }}</span>
+                <button onclick="this.parentElement.remove()" class="opacity-60 hover:opacity-100 text-sm">&times;</button>
             </div>
-            <h1 class="text-2xl font-extrabold text-slate-900">Volunteer Portal</h1>
-            <p class="text-sm text-slate-500">Sign in or create your volunteer account to submit Biriyani orders.</p>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Reference-Matched Login Card -->
+    <div class="w-full max-w-[390px] rounded-[34px] overflow-hidden shadow-2xl bg-white">
+        <!-- Coral / Gold / Mint Organic Header Banner -->
+        <div class="relative bg-[#ea734b] px-6 pt-11 pb-14 text-center overflow-hidden">
+            <!-- Decorative organic shapes -->
+            <div class="absolute -left-10 -bottom-10 w-36 h-36 rounded-full bg-[#d8b863] opacity-90"></div>
+            <div class="absolute -right-8 -bottom-12 w-40 h-32 rounded-full bg-[#62c28e] opacity-90 rotate-12"></div>
+            <h1 class="relative z-10 text-2xl font-extrabold text-white tracking-tight leading-snug">
+                Volunteer<br>Sign in
+            </h1>
         </div>
 
-        <!-- Auth Mode Tabs -->
-        <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-2xl text-xs font-semibold">
-            <button type="button" onclick="switchAuthTab('login')" id="tabBtn_login"
-                class="py-2 rounded-xl transition {% if active_tab == 'login' %}bg-white text-slate-900 shadow-xs{% else %}text-slate-500 hover:text-slate-900{% endif %}">
-                Login
-            </button>
-            <button type="button" onclick="switchAuthTab('register')" id="tabBtn_register"
-                class="py-2 rounded-xl transition {% if active_tab == 'register' %}bg-white text-slate-900 shadow-xs{% else %}text-slate-500 hover:text-slate-900{% endif %}">
-                Register
-            </button>
-            <button type="button" onclick="switchAuthTab('otp')" id="tabBtn_otp"
-                class="py-2 rounded-xl transition {% if active_tab == 'otp' %}bg-white text-slate-900 shadow-xs{% else %}text-slate-500 hover:text-slate-900{% endif %}">
-                Gmail OTP
-            </button>
-        </div>
+        <!-- Overlapping White Form Container -->
+        <div class="relative -mt-6 bg-white rounded-t-[30px] px-6 sm:px-7 pt-7 pb-8 space-y-5">
+            <form action="{{ url_for('user_password_login') }}" method="POST" class="space-y-3">
+                <div>
+                    <input type="text" name="username" required autofocus placeholder="Username"
+                        class="w-full px-4 py-3.5 rounded-xl bg-[#F3F4F6] text-slate-900 placeholder-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#ea734b]/60">
+                </div>
 
-        <!-- Tab 1: Username & Password Login -->
-        <div id="tabPanel_login" class="{% if active_tab != 'login' %}hidden{% endif %}">
-            <form action="{{ url_for('user_password_login') }}" method="POST" class="space-y-4">
-                <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Username *</label>
-                    <input type="text" name="username" required placeholder="e.g., arjun_cse"
-                        class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                <div class="flex items-center gap-2">
+                    <input type="password" name="password" id="vol_password" required placeholder="Password"
+                        class="flex-1 px-4 py-3.5 rounded-xl bg-[#F3F4F6] text-slate-900 placeholder-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#ea734b]/60">
+                    <button type="button" onclick="togglePwd('vol_password')" title="Show/Hide Password"
+                        class="w-12 h-12 rounded-xl bg-[#F3F4F6] hover:bg-slate-200/80 text-slate-600 flex items-center justify-center transition shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                        </svg>
+                    </button>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Password *</label>
-                    <input type="password" name="password" required placeholder="••••••••"
-                        class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+
+                <div class="pt-2">
+                    <button type="submit"
+                        class="w-full py-3.5 rounded-full bg-[#0B0C0E] hover:bg-[#1f2226] text-white font-semibold text-sm transition shadow-sm">
+                        Sign in
+                    </button>
                 </div>
-                <button type="submit"
-                    class="w-full py-3 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition shadow-sm">
-                    Sign In
-                </button>
             </form>
-            <p class="mt-4 text-center text-xs text-slate-500">
-                New volunteer?
-                <button type="button" onclick="switchAuthTab('register')" class="text-emerald-700 font-semibold hover:underline">Create an account</button>
-            </p>
-        </div>
 
-        <!-- Tab 2: Register with Username & Password -->
-        <div id="tabPanel_register" class="{% if active_tab != 'register' %}hidden{% endif %}">
-            <form action="{{ url_for('user_register') }}" method="POST" class="space-y-3.5">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
-                    <input type="text" name="name" required placeholder="e.g., Arjun Menon"
-                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            <div class="text-center space-y-2 pt-1">
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                    Only volunteers added by the Admin can log in to {{ site_settings.event_name }}.
+                </p>
+                <div class="flex items-center justify-center gap-4 text-xs font-semibold text-slate-700">
+                    <a href="{{ url_for('index') }}" class="underline underline-offset-2 hover:text-slate-950">Back to Home</a>
+                    <a href="{{ url_for('admin_login') }}" class="underline underline-offset-2 hover:text-slate-950">Admin Login</a>
                 </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Username *</label>
-                        <input type="text" name="username" required placeholder="arjun_cse"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Password *</label>
-                        <input type="password" name="password" required minlength="4" placeholder="Min 4 chars"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Section *</label>
-                        <select name="section" id="regSection" onchange="updateRegBatchLabel()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                            <option value="Students">Students</option>
-                            <option value="Madad">Madad</option>
-                            <option value="Supporters">Supporters</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1" id="regDeptLabel">Admission Batch No</label>
-                        <input type="text" name="department" id="regDeptInput" placeholder="e.g., 2024-27"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
-                        <input type="text" name="phone" placeholder="98470..."
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Email (Optional)</label>
-                        <input type="email" name="email" placeholder="yourname@gmail.com"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                    </div>
-                </div>
-                <button type="submit"
-                    class="w-full py-3 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition shadow-sm">
-                    Create Volunteer Account
-                </button>
-            </form>
-        </div>
-
-        <!-- Tab 3: Gmail + OTP (Optional) -->
-        <div id="tabPanel_otp" class="{% if active_tab != 'otp' %}hidden{% endif %} space-y-4">
-            {% if not pending_email %}
-            <form action="{{ url_for('user_send_otp') }}" method="POST" class="space-y-4">
-                <div>
-                    <label for="email" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                        Gmail Address
-                    </label>
-                    <input type="email" id="email" name="email" required placeholder="yourname@gmail.com"
-                        class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                </div>
-                <button type="submit"
-                    class="w-full py-3 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition shadow-sm">
-                    Send 6-Digit OTP
-                </button>
-            </form>
-            {% else %}
-            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between gap-2 text-xs">
-                <div>
-                    <span class="text-emerald-700 font-medium block">OTP sent to:</span>
-                    <span class="font-bold text-emerald-950">{{ pending_email }}</span>
-                </div>
-                <form action="{{ url_for('user_reset_otp') }}" method="POST">
-                    <button type="submit" class="text-emerald-700 underline font-semibold hover:text-emerald-900">Change</button>
-                </form>
             </div>
-            <form action="{{ url_for('user_verify_otp') }}" method="POST" class="space-y-4">
-                <input type="hidden" name="email" value="{{ pending_email }}">
-                <div>
-                    <label for="otp_code" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                        6-Digit OTP Code
-                    </label>
-                    <input type="text" id="otp_code" name="otp_code" required maxlength="6" pattern="\d{6}"
-                        placeholder="123456" autocomplete="one-time-code"
-                        class="w-full px-4 py-3 rounded-xl border border-slate-200 text-center text-xl font-bold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                </div>
-                {% if is_new_user %}
-                <div class="pt-2 border-t border-slate-100 space-y-3">
-                    <p class="text-xs font-semibold text-emerald-700">New Volunteer? Complete your profile:</p>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
-                        <input type="text" name="name" required placeholder="e.g., Arjun Menon"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
-                    </div>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
-                            <input type="text" name="phone" placeholder="98470..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
-                            <input type="text" name="department" placeholder="B.Tech CSE" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-                <button type="submit"
-                    class="w-full py-3 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition shadow-sm">
-                    Verify &amp; Continue
-                </button>
-            </form>
-            {% endif %}
         </div>
     </div>
-</div>
-{% endblock %}
 
-{% block scripts %}
-<script>
-function updateRegBatchLabel() {
-    const sec = document.getElementById('regSection').value;
-    const lbl = document.getElementById('regDeptLabel');
-    const inp = document.getElementById('regDeptInput');
-    if (sec === 'Supporters') {
-        lbl.textContent = 'Place';
-        inp.placeholder = 'e.g., Town Junction';
-    } else {
-        lbl.textContent = 'Admission Batch No';
-        inp.placeholder = 'e.g., 2024-27';
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script>
+    function togglePwd(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.type = el.type === 'password' ? 'text' : 'password';
     }
-}
-function switchAuthTab(tab) {
-    ['login', 'register', 'otp'].forEach((t) => {
-        const panel = document.getElementById('tabPanel_' + t);
-        const btn = document.getElementById('tabBtn_' + t);
-        if (t === tab) {
-            panel.classList.remove('hidden');
-            btn.classList.add('bg-white', 'text-slate-900', 'shadow-xs');
-            btn.classList.remove('text-slate-500');
-        } else {
-            panel.classList.add('hidden');
-            btn.classList.remove('bg-white', 'text-slate-900', 'shadow-xs');
-            btn.classList.add('text-slate-500');
-        }
-    });
-}
-</script>
-{% endblock %}
+    </script>
+</body>
+</html>

@@ -306,7 +306,11 @@ def user_send_otp():
 
     conn = get_db()
     existing_user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-    if existing_user and not existing_user["is_active"]:
+    if not existing_user:
+        conn.close()
+        flash("This Gmail is not registered as a volunteer. Only Admin-added volunteers can log in.", "error")
+        return redirect(url_for("user_login"))
+    if not existing_user["is_active"]:
         conn.close()
         flash("This volunteer account has been blocked by the admin.", "error")
         return redirect(url_for("user_login"))
@@ -362,16 +366,9 @@ def user_verify_otp():
 
     user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
     if not user:
-        if not name:
-            conn.close()
-            flash("Please enter your full name to complete volunteer registration.", "error")
-            return redirect(url_for("user_login"))
-        cur = conn.execute(
-            "INSERT INTO users (name, email, phone, department, is_active) VALUES (?, ?, ?, ?, 1)",
-            (name, email, phone, department),
-        )
-        user_id = cur.lastrowid
-        user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        conn.close()
+        flash("Volunteer account not found. Only Admin-added volunteers can log in.", "error")
+        return redirect(url_for("user_login"))
     elif not user["is_active"]:
         conn.close()
         flash("Your volunteer account has been blocked by the admin.", "error")
@@ -431,58 +428,8 @@ def user_password_login():
 
 @app.route("/user/register", methods=["POST"])
 def user_register():
-    name = (request.form.get("name") or "").strip()
-    username = (request.form.get("username") or "").strip().lower()
-    password = request.form.get("password") or ""
-    phone = (request.form.get("phone") or "").strip()
-    department = (request.form.get("department") or "").strip()
-    section = normalize_section(request.form.get("section"))
-    email = (request.form.get("email") or "").strip().lower()
-
-    if not name or not username or not password:
-        flash("Full Name, Username, and Password are required.", "error")
-        return redirect(url_for("user_login", tab="register"))
-
-    if not re.match(r"^[a-z0-9_.-]{3,30}$", username):
-        flash("Username must be 3-30 characters (letters, numbers, _, ., -).", "error")
-        return redirect(url_for("user_login", tab="register"))
-
-    if len(password) < 4:
-        flash("Password must be at least 4 characters.", "error")
-        return redirect(url_for("user_login", tab="register"))
-
-    if not email:
-        email = f"{username}@volunteer.local"
-
-    conn = get_db()
-    existing_u = conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (username,)).fetchone()
-    if existing_u:
-        conn.close()
-        flash("That username is already taken. Please choose another.", "error")
-        return redirect(url_for("user_login", tab="register"))
-
-    existing_e = conn.execute("SELECT id FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
-    if existing_e:
-        conn.close()
-        flash("An account with this email already exists.", "error")
-        return redirect(url_for("user_login", tab="register"))
-
-    cur = conn.execute(
-        """
-        INSERT INTO users (name, email, phone, department, section, username, password_hash, is_active)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-        """,
-        (name, email, phone, department, section, username, generate_password_hash(password)),
-    )
-    user_id = cur.lastrowid
-    conn.commit()
-    conn.close()
-
-    session["user_id"] = user_id
-    session["user_name"] = name
-    session["user_email"] = email
-    flash(f"Account created! Welcome, {name}.", "success")
-    return redirect(url_for("user_dashboard"))
+    flash("Volunteer self-registration is disabled. Only Admin-added volunteers can sign in.", "error")
+    return redirect(url_for("user_login"))
 
 
 @app.route("/user/logout")
