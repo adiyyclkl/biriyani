@@ -1,273 +1,367 @@
-{% extends "base_public.html" %}
-
-{% block title %}{{ settings.event_name }} — Live Progress{% endblock %}
-
-{% block content %}
-<div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
-    <!-- Hero & Order Progress Tracker -->
-    <section class="forest-gradient rounded-3xl p-6 sm:p-10 text-white shadow-lg relative overflow-hidden">
-        <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div class="lg:col-span-7 space-y-4">
-                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-emerald-50 text-xs font-semibold tracking-wide uppercase">
-                    <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
-                    Live Challenge Progress
-                </span>
-                <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                    {{ settings.event_name }}
-                </h1>
-                <p class="text-emerald-100 text-sm sm:text-base max-w-xl">
-                    Every biriyani packet ordered and every kitchen ingredient donated brings our campus closer to our target. Track live orders, expenses, and community contributions below.
-                </p>
-                <div class="flex flex-wrap items-center gap-3 pt-2">
-                    <a href="{{ url_for('user_login') }}" class="px-5 py-2.5 rounded-full bg-white text-emerald-900 font-semibold text-sm hover:bg-emerald-50 transition shadow-sm">
-                        Submit Orders (Volunteer)
-                    </a>
-                    <span class="px-4 py-2 rounded-full bg-white/10 text-white text-sm font-medium border border-white/20">
-                        Packet Price: ₹{{ "%.0f"|format(settings.packet_price) }}
-                    </span>
-                </div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ settings.event_name }} — Live Progress</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+    <style>
+        .finova-sky {
+            background: linear-gradient(180deg, #5d8f4e 0%, #7aa86a 220px, #f4f5f6 460px, #f4f5f6 100%);
+        }
+        .finova-tile {
+            background: radial-gradient(circle at 30% 30%, #2a2d32 0%, #15171a 100%);
+        }
+    </style>
+</head>
+<body class="finova-sky text-slate-900 min-h-screen pb-28">
+    <!-- Top Transparent Header (Finova style) -->
+    <header class="max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-3 flex items-center justify-between gap-3">
+        <a href="{{ url_for('index') }}" class="flex items-center gap-2.5 text-white">
+            <div class="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center font-bold shadow-xs">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z"/>
+                </svg>
             </div>
+            <div>
+                <span class="font-bold tracking-tight text-base sm:text-lg block leading-tight drop-shadow-xs">{{ settings.event_name }}</span>
+                <span class="text-[11px] text-white/80 font-medium block leading-none">Live Charity Tracker</span>
+            </div>
+        </a>
 
-            <!-- Progress Card -->
-            <div class="lg:col-span-5 bg-white text-slate-900 rounded-2xl p-6 shadow-xl space-y-5">
-                <div class="flex items-start justify-between">
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Order Progress Tracker</p>
-                        <div class="mt-1 flex items-baseline gap-2">
-                            <span class="text-4xl font-extrabold text-slate-900">{{ total_packets }}</span>
-                            <span class="text-sm font-medium text-slate-500">/ {{ target_orders }} target packets</span>
+        <div class="flex items-center gap-2">
+            <a href="{{ url_for('user_dashboard') if session.get('user_id') else url_for('user_login') }}"
+               class="px-3.5 py-2 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/25 text-white text-xs font-semibold transition">
+                {{ 'Volunteer Portal' if session.get('user_id') else 'Volunteer Login' }}
+            </a>
+            <a href="{{ url_for('admin_dashboard') if session.get('is_admin') else url_for('admin_login') }}"
+               class="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/25 text-white flex items-center justify-center transition"
+               title="Admin Panel">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                </svg>
+            </a>
+        </div>
+    </header>
+
+    <!-- Flash Notifications -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 pt-2 space-y-2">
+            {% for category, message in messages %}
+            <div data-flash class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border text-xs font-semibold bg-white/95 backdrop-blur shadow-sm
+                {% if category == 'success' %} border-emerald-200 text-emerald-800
+                {% elif category == 'error' %} border-rose-200 text-rose-800
+                {% else %} border-slate-200 text-slate-700 {% endif %}">
+                <span>{{ message }}</span>
+                <button onclick="this.parentElement.remove()" class="opacity-60 hover:opacity-100 text-sm">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
+
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-3 space-y-6">
+        <!-- Top Bento Row: Matte-Black Hero Card + Balance Metric Cards -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <!-- Matte-Black Hero Card (Finova "Move Payments" card style) -->
+            <div class="lg:col-span-7 bg-[#111315] text-white rounded-[28px] p-6 sm:p-7 shadow-xl flex flex-col justify-between relative overflow-hidden">
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+                    <div class="sm:col-span-7 space-y-3">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-emerald-300 text-[11px] font-semibold">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            Target: {{ target_orders }} Packets
+                        </span>
+                        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+                            {{ total_packets }} <span class="text-base font-medium text-slate-400">Packets Ordered</span>
+                        </h1>
+                        <p class="text-xs text-slate-400">
+                            {% if remaining_orders > 0 %}
+                                <span class="text-white font-semibold">{{ remaining_orders }} packets</span> remaining to reach our goal &middot; ₹{{ "%.0f"|format(settings.packet_price) }}/pkt
+                            {% else %}
+                                Goal reached! Thank you to everyone who ordered.
+                            {% endif %}
+                        </p>
+
+                        <!-- Progress Bar -->
+                        <div class="pt-1">
+                            <div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden">
+                                <div class="h-full bg-[#68a357] rounded-full transition-all duration-500" style="width: {{ progress_bar_pct }}%;"></div>
+                            </div>
+                            <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-400 font-medium">
+                                <span>{{ progress_pct }}% completed</span>
+                                <span>{{ order_stats.total_orders }} orders</span>
+                            </div>
+                        </div>
+
+                        <div class="pt-2">
+                            <a href="{{ url_for('user_login') }}"
+                               class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/15 text-white text-xs font-semibold transition">
+                                Submit Orders
+                                <span>&rarr;</span>
+                            </a>
                         </div>
                     </div>
-                    <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-sm font-bold">
-                        {{ progress_pct }}%
-                    </span>
+
+                    <!-- Decorative Dark Grid Tiles (matching Finova 3x3 dark pad) -->
+                    <div class="sm:col-span-5 hidden sm:grid grid-cols-3 gap-2">
+                        <div class="finova-tile h-12 rounded-xl border border-white/5"></div>
+                        <div class="finova-tile h-12 rounded-xl border border-white/5"></div>
+                        <div class="finova-tile h-12 rounded-xl border border-white/5"></div>
+                        <div class="finova-tile h-12 rounded-xl border border-white/10 flex items-center justify-center text-white/80">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
+                        </div>
+                        <div class="finova-tile h-12 rounded-xl border border-emerald-400/30 flex items-center justify-center text-emerald-300 font-bold text-xs">
+                            ₹{{ "%.0f"|format(settings.packet_price) }}
+                        </div>
+                        <div class="finova-tile h-12 rounded-xl border border-white/10 flex items-center justify-center text-white/80">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+                        </div>
+                        <div class="finova-tile h-12 rounded-xl border border-white/5"></div>
+                        <div class="finova-tile h-12 rounded-xl border border-white/5"></div>
+                        <div class="finova-tile h-12 rounded-xl border border-white/5"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right 2x1 Balance-Style White Cards (Finova "All Accounts / Main Accounts") -->
+            <div class="lg:col-span-5 grid grid-cols-2 gap-4">
+                <div class="bg-white rounded-[26px] p-5 shadow-xs border border-slate-200/70 flex flex-col justify-between">
+                    <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                    </div>
+                    <div class="mt-6">
+                        <p class="text-xs font-medium text-slate-400">Total Expenses</p>
+                        <p class="text-2xl font-extrabold text-slate-900 mt-1">₹{{ "{:,.0f}".format(total_expenses) }}</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">{{ expenses|length }} items logged</p>
+                    </div>
                 </div>
 
-                <!-- Visual Progress Bar -->
+                <div class="bg-white rounded-[26px] p-5 shadow-xs border border-slate-200/70 flex flex-col justify-between">
+                    <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+                        </svg>
+                    </div>
+                    <div class="mt-6">
+                        <p class="text-xs font-medium text-slate-400">Cash Donations</p>
+                        <p class="text-2xl font-extrabold text-slate-900 mt-1">₹{{ "{:,.0f}".format(total_cash_donations) }}</p>
+                        <p class="text-[11px] text-emerald-700 font-semibold mt-0.5">{{ in_kind_donations|length }} ingredient gifts</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Shortcuts Strip (matching Finova Transfer / Upload / IBAN / Tap & Pay) -->
+        <section class="space-y-2.5">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-sm font-bold text-slate-800">Quick Shortcuts</h2>
+            </div>
+            <div class="grid grid-cols-4 gap-3 sm:gap-4">
+                <a href="#ingredients-section" class="bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/70 flex flex-col items-center gap-2 hover:border-emerald-300 transition">
+                    <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/></svg>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-700 text-center">Ingredients</span>
+                </a>
+
+                <a href="#expenses-section" class="bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/70 flex flex-col items-center gap-2 hover:border-emerald-300 transition">
+                    <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V7m0 9v1"/></svg>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-700 text-center">Expenses</span>
+                </a>
+
+                <a href="#donations-section" class="bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/70 flex flex-col items-center gap-2 hover:border-emerald-300 transition">
+                    <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-700 text-center">Donations</span>
+                </a>
+
+                <a href="{{ url_for('user_login') }}" class="bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/70 flex flex-col items-center gap-2 hover:border-emerald-300 transition">
+                    <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-700 text-center">Volunteer</span>
+                </a>
+            </div>
+        </section>
+
+        <!-- Specific Kitchen Ingredient Targets (Finova "Payment limits" card style) -->
+        {% if specific_items_progress %}
+        <section id="ingredients-section" class="bg-white rounded-[28px] p-5 sm:p-6 shadow-xs border border-slate-200/70 space-y-4">
+            <div class="flex items-center justify-between">
                 <div>
-                    <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
-                        <div class="h-full bg-emerald-600 rounded-full transition-all duration-500" style="width: {{ progress_bar_pct }}%;"></div>
-                    </div>
-                    <div class="mt-2.5 flex items-center justify-between text-xs font-medium text-slate-500">
-                        <span>{{ order_stats.total_orders }} total orders</span>
-                        {% if remaining_orders > 0 %}
-                        <span class="text-amber-700 font-semibold">{{ remaining_orders }} packets remaining</span>
-                        {% else %}
-                        <span class="text-emerald-700 font-semibold">Target Achieved!</span>
-                        {% endif %}
-                    </div>
+                    <h2 class="text-base font-bold text-slate-900">Kitchen Ingredient Targets</h2>
+                    <p class="text-xs text-slate-400">Current received vs expected target for each item</p>
                 </div>
-
-                <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                    <div class="bg-slate-50 rounded-xl p-3">
-                        <p class="text-[11px] font-medium text-slate-500">Expected Revenue</p>
-                        <p class="text-lg font-bold text-slate-900">₹{{ "{:,.0f}".format(order_stats.total_revenue) }}</p>
-                    </div>
-                    <div class="bg-emerald-50 rounded-xl p-3">
-                        <p class="text-[11px] font-medium text-emerald-700">Collected (Paid)</p>
-                        <p class="text-lg font-bold text-emerald-800">₹{{ "{:,.0f}".format(order_stats.paid_revenue) }}</p>
-                    </div>
-                </div>
+                <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">Live</span>
             </div>
-        </div>
-    </section>
 
-    <!-- Summary KPI Strip -->
-    <section class="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Expenses Spent</p>
-            <p class="mt-2 text-3xl font-extrabold text-slate-900">₹{{ "{:,.0f}".format(total_expenses) }}</p>
-            <p class="mt-1 text-xs text-slate-500">{{ expenses|length }} recorded expense items</p>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Ingredient Donations</p>
-            <p class="mt-2 text-3xl font-extrabold text-emerald-700">{{ in_kind_donations|length }} <span class="text-base font-semibold text-slate-500">items</span></p>
-            <p class="mt-1 text-xs text-slate-500">Kitchen essentials &amp; raw materials</p>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Cash Donations</p>
-            <p class="mt-2 text-3xl font-extrabold text-slate-900">₹{{ "{:,.0f}".format(total_cash_donations) }}</p>
-            <p class="mt-1 text-xs text-slate-500">{{ cash_donations|length }} monetary contributions</p>
-        </div>
-    </section>
-
-    <!-- Expense Summary (with Expandable Breakdown) -->
-    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100">
-            <div>
-                <h2 class="text-lg font-bold text-slate-900">Expense Summary</h2>
-                <p class="text-sm text-slate-500">Transparent accounting of kitchen, packaging, and logistics costs.</p>
-            </div>
-            <div class="flex items-center gap-3">
-                <span class="px-4 py-1.5 rounded-full bg-slate-100 text-slate-900 font-bold text-sm">
-                    Total: ₹{{ "{:,.2f}".format(total_expenses) }}
-                </span>
-                {% if settings.show_detailed_expenses and expenses %}
-                <button type="button" onclick="toggleExpenseDetails()" id="expenseToggleBtn"
-                    class="px-4 py-1.5 rounded-full border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">
-                    Show Breakdown
-                </button>
-                {% endif %}
-            </div>
-        </div>
-
-        {% if settings.show_detailed_expenses %}
-        <div id="expenseDetailsPanel" class="hidden divide-y divide-slate-100">
-            {% for exp in expenses %}
-            <div class="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50/60">
-                <div>
-                    <div class="flex items-center gap-2">
-                        <span class="font-semibold text-sm text-slate-900">{{ exp.title }}</span>
-                        <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">{{ exp.category }}</span>
-                    </div>
-                    {% if exp.notes %}
-                    <p class="text-xs text-slate-500 mt-0.5">{{ exp.notes }}</p>
-                    {% endif %}
-                </div>
-                <div class="flex items-center gap-4 text-sm">
-                    <span class="text-xs text-slate-400">{{ exp.expense_date }}</span>
-                    <span class="font-bold text-slate-900">₹{{ "{:,.2f}".format(exp.amount) }}</span>
-                </div>
-            </div>
-            {% else %}
-            <p class="px-6 py-6 text-sm text-slate-500 text-center">No expenses recorded yet.</p>
-            {% endfor %}
-        </div>
-        {% else %}
-        <p class="px-6 py-4 text-xs text-slate-500">Detailed expense breakdown is currently hidden by the organizer.</p>
-        {% endif %}
-    </section>
-
-    <!-- Specific Kitchen Items: Received vs Expected -->
-    {% if specific_items_progress %}
-    <section class="space-y-4">
-        <div>
-            <h2 class="text-xl font-bold text-slate-900">Kitchen Ingredient Targets (Received vs Expected)</h2>
-            <p class="text-sm text-slate-500">Live status of essential items needed for cooking — showing how much is currently received vs our expected target.</p>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {% for item in specific_items_progress %}
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between space-y-3">
-                <div class="flex items-start justify-between gap-2">
-                    <h3 class="font-bold text-sm text-slate-900">{{ item.name }}</h3>
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0
-                        {% if item.expected > 0 and item.received >= item.expected %} bg-emerald-100 text-emerald-800
-                        {% elif item.received > 0 %} bg-amber-50 text-amber-700
-                        {% else %} bg-slate-100 text-slate-500 {% endif %}">
-                        {{ item.pct }}%
-                    </span>
-                </div>
-
-                <div>
-                    <div class="flex items-baseline justify-between text-xs mb-1.5">
-                        <span class="font-extrabold text-base text-emerald-700">{{ "%g"|format(item.received) }} {{ item.unit }}</span>
-                        <span class="text-slate-500 font-medium">/ {{ "%g"|format(item.expected) }} {{ item.unit }} exp.</span>
-                    </div>
-                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                        <div class="h-full rounded-full transition-all duration-500
-                            {% if item.expected > 0 and item.received >= item.expected %} bg-emerald-600
-                            {% else %} bg-emerald-500 {% endif %}"
-                            style="width: {{ item.bar_pct }}%;"></div>
-                    </div>
-                    <p class="mt-1.5 text-[11px] font-medium
-                        {% if item.expected > 0 and item.remaining <= 0 %} text-emerald-700
-                        {% else %} text-slate-500 {% endif %}">
-                        {% if item.expected <= 0 %}
-                            Received so far
-                        {% elif item.remaining <= 0 %}
-                            Target achieved!
-                        {% else %}
-                            {{ "%g"|format(item.remaining) }} {{ item.unit }} more needed
-                        {% endif %}
-                    </p>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-    </section>
-    {% endif %}
-
-    <!-- Donations Showcase -->
-    <section class="space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-            <div>
-                <h2 class="text-xl font-bold text-slate-900">Community Donations Showcase</h2>
-                <p class="text-sm text-slate-500">In-kind kitchen ingredients (Ulli, Upp, Mulak, Rice, Chicken &amp; more) and cash contributions.</p>
-            </div>
-        </div>
-
-        <!-- In-Kind Kitchen Ingredients -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {% for d in in_kind_donations %}
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-emerald-300 transition flex flex-col justify-between">
-                <div>
-                    <div class="flex items-start justify-between gap-2">
-                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
-                            In-Kind Ingredient
-                        </span>
-                        <span class="text-base font-extrabold text-emerald-700">
-                            {{ "%g"|format(d.quantity) }} {{ d.unit }}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {% for item in specific_items_progress %}
+                <div class="rounded-2xl bg-[#F8F9FA] p-4 border border-slate-100 space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-bold text-slate-900">{{ item.name }}</span>
+                        <span class="font-bold text-slate-900">
+                            {{ "%g"|format(item.received) }} {{ item.unit }}
+                            <span class="text-slate-400 font-medium">/ {{ "%g"|format(item.expected) }} {{ item.unit }}</span>
                         </span>
                     </div>
-                    <h3 class="mt-3 text-base font-bold text-slate-900">{{ d.item_name }}</h3>
-                    {% if d.notes %}
-                    <p class="mt-1 text-xs text-slate-500">{{ d.notes }}</p>
-                    {% endif %}
-                </div>
-                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <span class="text-slate-400">Donated by</span>
-                    <span class="font-semibold text-slate-700">
-                        {{ d.donor_name if settings.show_donor_names else 'Supporter' }}
-                    </span>
-                </div>
-            </div>
-            {% else %}
-            <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-                No ingredient donations recorded yet.
-            </div>
-            {% endfor %}
-        </div>
-
-        <!-- Cash Donations -->
-        {% if cash_donations %}
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-4">
-            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 class="font-bold text-slate-900 text-base">Cash Donations</h3>
-                <span class="text-sm font-bold text-emerald-700">Total: ₹{{ "{:,.0f}".format(total_cash_donations) }}</span>
-            </div>
-            <div class="divide-y divide-slate-100">
-                {% for cd in cash_donations %}
-                <div class="px-6 py-3.5 flex items-center justify-between gap-4">
-                    <div>
-                        <p class="text-sm font-semibold text-slate-900">
-                            {{ cd.donor_name if settings.show_donor_names else 'Well-Wisher' }}
-                        </p>
-                        {% if cd.notes %}
-                        <p class="text-xs text-slate-500">{{ cd.notes }}</p>
-                        {% endif %}
+                    <div class="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden">
+                        <div class="h-full bg-[#68a357] rounded-full transition-all duration-500" style="width: {{ item.bar_pct }}%;"></div>
                     </div>
-                    <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 font-bold text-sm">
-                        ₹{{ "{:,.0f}".format(cd.quantity) }}
-                    </span>
+                    <div class="flex items-center justify-between text-[11px] text-slate-400 font-medium">
+                        <span>
+                            {% if item.expected <= 0 %}
+                                Received so far
+                            {% elif item.remaining <= 0 %}
+                                <span class="text-emerald-700 font-semibold">Target achieved!</span>
+                            {% else %}
+                                {{ "%g"|format(item.remaining) }} {{ item.unit }} remaining
+                            {% endif %}
+                        </span>
+                        <span class="font-semibold text-slate-600">{{ item.pct }}%</span>
+                    </div>
                 </div>
                 {% endfor %}
             </div>
-        </div>
+        </section>
         {% endif %}
-    </section>
-</div>
-{% endblock %}
 
-{% block scripts %}
-<script>
-function toggleExpenseDetails() {
-    const panel = document.getElementById('expenseDetailsPanel');
-    const btn = document.getElementById('expenseToggleBtn');
-    if (!panel || !btn) return;
-    panel.classList.toggle('hidden');
-    btn.textContent = panel.classList.contains('hidden') ? 'Show Breakdown' : 'Hide Breakdown';
-}
-</script>
-{% endblock %}
+        <!-- Bottom 2-Column List Cards (Finova "Last transactions" style) -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Expense Summary Card -->
+            <div id="expenses-section" class="bg-white rounded-[28px] p-5 sm:p-6 shadow-xs border border-slate-200/70 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Expense Summary</h2>
+                        <p class="text-xs text-slate-400">Total spent: ₹{{ "{:,.2f}".format(total_expenses) }}</p>
+                    </div>
+                    {% if settings.show_detailed_expenses and expenses %}
+                    <button type="button" onclick="toggleExpenseDetails()" id="expenseToggleBtn"
+                        class="px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition">
+                        Show All
+                    </button>
+                    {% endif %}
+                </div>
+
+                {% if settings.show_detailed_expenses %}
+                <div id="expenseDetailsPanel" class="hidden divide-y divide-slate-100">
+                    {% for exp in expenses %}
+                    <div class="py-3 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 text-xs font-bold">
+                                ₹
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold text-slate-900 truncate">{{ exp.title }}</p>
+                                <p class="text-[11px] text-slate-400 truncate">{{ exp.category }} &middot; {{ exp.expense_date }}</p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-extrabold text-slate-900 shrink-0">-₹{{ "{:,.0f}".format(exp.amount) }}</span>
+                    </div>
+                    {% else %}
+                    <p class="py-6 text-center text-xs text-slate-400">No expenses recorded yet.</p>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-xs text-slate-400">Detailed expense breakdown is hidden by the organizer.</p>
+                {% endif %}
+            </div>
+
+            <!-- Community Donations Card -->
+            <div id="donations-section" class="bg-white rounded-[28px] p-5 sm:p-6 shadow-xs border border-slate-200/70 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Recent Donations</h2>
+                        <p class="text-xs text-slate-400">Ingredients &amp; cash contributions</p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">
+                        {{ in_kind_donations|length + cash_donations|length }} total
+                    </span>
+                </div>
+
+                <div class="divide-y divide-slate-100">
+                    {% for d in in_kind_donations[:6] %}
+                    <div class="py-3 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 text-xs font-bold">
+                                +
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold text-slate-900 truncate">{{ d.item_name }}</p>
+                                <p class="text-[11px] text-slate-400 truncate">
+                                    By {{ d.donor_name if settings.show_donor_names else 'Supporter' }}
+                                </p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-extrabold text-emerald-700 shrink-0">{{ "%g"|format(d.quantity) }} {{ d.unit }}</span>
+                    </div>
+                    {% endfor %}
+
+                    {% for cd in cash_donations[:4] %}
+                    <div class="py-3 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-full bg-sky-50 text-sky-700 flex items-center justify-center shrink-0 text-xs font-bold">
+                                ₹
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold text-slate-900 truncate">Cash Contribution</p>
+                                <p class="text-[11px] text-slate-400 truncate">
+                                    By {{ cd.donor_name if settings.show_donor_names else 'Well-Wisher' }}
+                                </p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-extrabold text-emerald-700 shrink-0">+₹{{ "{:,.0f}".format(cd.quantity) }}</span>
+                    </div>
+                    {% endfor %}
+
+                    {% if not in_kind_donations and not cash_donations %}
+                    <p class="py-6 text-center text-xs text-slate-400">No donations logged yet.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Floating Bottom Pill Dock (Finova signature floating nav) -->
+    <nav class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-xl rounded-full px-2.5 py-2 flex items-center gap-1.5">
+        <a href="{{ url_for('index') }}" title="Home"
+           class="w-10 h-10 rounded-full bg-[#111315] text-white flex items-center justify-center shadow-sm">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"/></svg>
+        </a>
+        <a href="#ingredients-section" title="Ingredients"
+           class="w-10 h-10 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/></svg>
+        </a>
+        <a href="{{ url_for('user_login') }}" title="Volunteer Portal"
+           class="px-4 h-10 rounded-full bg-[#5d8f4e] hover:bg-[#4e7a41] text-white text-xs font-semibold flex items-center gap-1.5 transition shadow-xs">
+            <span>Volunteer</span>
+        </a>
+        <a href="#expenses-section" title="Expenses"
+           class="w-10 h-10 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V7m0 9v1"/></svg>
+        </a>
+        <a href="{{ url_for('admin_dashboard') if session.get('is_admin') else url_for('admin_login') }}" title="Admin Panel"
+           class="w-10 h-10 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+        </a>
+    </nav>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script>
+    function toggleExpenseDetails() {
+        const panel = document.getElementById('expenseDetailsPanel');
+        const btn = document.getElementById('expenseToggleBtn');
+        if (!panel || !btn) return;
+        panel.classList.toggle('hidden');
+        btn.textContent = panel.classList.contains('hidden') ? 'Show All' : 'Hide';
+    }
+    </script>
+</body>
+</html>
