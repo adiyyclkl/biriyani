@@ -54,6 +54,13 @@
         <input type="text" name="q" value="{{ filters.q }}" placeholder="Search customer, phone, place..."
             class="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-700">
 
+        <select name="volunteer_section" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Sections</option>
+            {% for sec in volunteer_sections %}
+            <option value="{{ sec }}" {% if filters.volunteer_section == sec %}selected{% endif %}>{{ sec }}</option>
+            {% endfor %}
+        </select>
+
         <select name="volunteer_id" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
             <option value="">All Volunteers</option>
             <option value="admin" {% if filters.volunteer_id == 'admin' %}selected{% endif %}>Direct / Admin</option>
@@ -82,7 +89,7 @@
         </select>
 
         <button type="submit" class="px-4 py-2 rounded-xl forest-gradient text-white text-xs font-semibold">Apply</button>
-        {% if filters.q or filters.volunteer_id or filters.payment_status or filters.delivery_status or filters.place %}
+        {% if filters.q or filters.volunteer_id or filters.volunteer_section or filters.payment_status or filters.delivery_status or filters.place %}
         <a href="{{ url_for('admin_orders') }}" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100">Reset</a>
         {% endif %}
     </form>
@@ -143,7 +150,17 @@
                             <p class="font-bold text-slate-900">{{ o.customer_name }}</p>
                             <p class="text-[11px] text-slate-500">{{ o.phone }}</p>
                         </td>
-                        <td class="px-4 py-3.5 font-medium text-slate-700">{{ o.volunteer_name }}</td>
+                        <td class="px-4 py-3.5 font-medium text-slate-700">
+                            <span>{{ o.volunteer_name }}</span>
+                            {% if o.volunteer_section and o.volunteer_section != 'Direct' %}
+                            <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold
+                                {% if o.volunteer_section == 'Madad' %} bg-violet-50 text-violet-700
+                                {% elif o.volunteer_section == 'Supporters' %} bg-sky-50 text-sky-700
+                                {% else %} bg-emerald-50 text-emerald-700 {% endif %}">
+                                {{ o.volunteer_section }}
+                            </span>
+                            {% endif %}
+                        </td>
                         <td class="px-4 py-3.5 text-slate-600">{{ o.place }}</td>
                         <td class="px-4 py-3.5 font-extrabold text-slate-900">{{ o.quantity }}</td>
                         <td class="px-4 py-3.5 font-bold text-slate-900">₹{{ "{:,.0f}".format(o.total_amount) }}</td>

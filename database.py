@@ -144,6 +144,7 @@ def _init_postgres():
             email TEXT UNIQUE NOT NULL,
             phone TEXT,
             department TEXT,
+            section TEXT NOT NULL DEFAULT 'Students',
             username TEXT UNIQUE,
             password_hash TEXT,
             is_active INTEGER NOT NULL DEFAULT 1,
@@ -222,6 +223,8 @@ def _init_postgres():
     for stmt in ddl_statements:
         conn.execute(stmt)
 
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT 'Students'")
+
     preset_row = conn.execute("SELECT COUNT(*) AS cnt FROM donation_items").fetchone()
     if preset_row["cnt"] == 0:
         default_items = [
@@ -265,6 +268,7 @@ def _init_sqlite():
             email TEXT UNIQUE NOT NULL,
             phone TEXT,
             department TEXT,
+            section TEXT NOT NULL DEFAULT 'Students',
             is_active INTEGER NOT NULL DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
@@ -334,6 +338,8 @@ def _init_sqlite():
         cur.execute("ALTER TABLE users ADD COLUMN username TEXT")
     if "password_hash" not in user_cols:
         cur.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+    if "section" not in user_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN section TEXT NOT NULL DEFAULT 'Students'")
     cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL")
 
     di_cols = [r["name"] for r in cur.execute("PRAGMA table_info(donation_items)").fetchall()]

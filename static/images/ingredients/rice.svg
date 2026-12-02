@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 280">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#422006"/>
+      <stop offset="55%" stop-color="#78350f"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="280" fill="url(#bg)"/>
+  <g fill="#fef3c7" opacity="0.35">
+    <ellipse cx="280" cy="80" rx="18" ry="5" transform="rotate(25 280 80)"/>
+    <ellipse cx="315" cy="95" rx="18" ry="5" transform="rotate(-18 315 95)"/>
+    <ellipse cx="260" cy="125" rx="18" ry="5" transform="rotate(42 260 125)"/>
+    <ellipse cx="330" cy="140" rx="18" ry="5" transform="rotate(10 330 140)"/>
+    <ellipse cx="290" cy="170" rx="18" ry="5" transform="rotate(-32 290 170)"/>
+    <ellipse cx="245" cy="195" rx="18" ry="5" transform="rotate(15 245 195)"/>
+    <ellipse cx="320" cy="205" rx="18" ry="5" transform="rotate(55 320 205)"/>
+    <ellipse cx="275" cy="230" rx="18" ry="5" transform="rotate(-12 275 230)"/>
+  </g>
+</svg>

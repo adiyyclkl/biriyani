@@ -30,6 +30,29 @@ app.secret_key = os.getenv("SECRET_KEY", "dev-biriyani-challenge-secret-key")
 
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "biriyani2026")
+VOLUNTEER_SECTIONS = ("Students", "Madad", "Supporters")
+
+
+def normalize_section(val: str) -> str:
+    val = (val or "").strip().title()
+    return val if val in VOLUNTEER_SECTIONS else "Students"
+
+
+def get_ingredient_image(name: str) -> str:
+    low = (name or "").lower()
+    if "ulli" in low or "onion" in low:
+        return "/static/images/ingredients/onion.svg"
+    if "upp" in low or "salt" in low:
+        return "/static/images/ingredients/salt.svg"
+    if "mulak" in low or "chilli" in low or "chili" in low:
+        return "/static/images/ingredients/chilli.svg"
+    if "rice" in low or "ari" in low:
+        return "/static/images/ingredients/rice.svg"
+    if "chicken" in low or "kozhi" in low:
+        return "/static/images/ingredients/chicken.jpg"
+    if "oil" in low or "ghee" in low or "neyy" in low:
+        return "/static/images/ingredients/oil_ghee.jpg"
+    return "/static/images/ingredients/spices.svg"
 
 MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.gmail.com")
 MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
@@ -194,6 +217,7 @@ def index():
             "remaining": remaining,
             "pct": pct,
             "bar_pct": min(100.0, pct),
+            "image_url": get_ingredient_image(row["name"]),
         })
 
     conn.close()
@@ -404,6 +428,7 @@ def user_register():
     password = request.form.get("password") or ""
     phone = (request.form.get("phone") or "").strip()
     department = (request.form.get("department") or "").strip()
+    section = normalize_section(request.form.get("section"))
     email = (request.form.get("email") or "").strip().lower()
 
     if not name or not username or not password:
@@ -436,10 +461,10 @@ def user_register():
 
     cur = conn.execute(
         """
-        INSERT INTO users (name, email, phone, department, username, password_hash, is_active)
-        VALUES (?, ?, ?, ?, ?, ?, 1)
+        INSERT INTO users (name, email, phone, department, section, username, password_hash, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1)
         """,
-        (name, email, phone, department, username, generate_password_hash(password)),
+        (name, email, phone, department, section, username, generate_password_hash(password)),
     )
     user_id = cur.lastrowid
     conn.commit()
@@ -906,12 +931,15 @@ def admin_dashboard():
 def _build_orders_query(args):
     q = (args.get("q") or "").strip()
     volunteer_id = (args.get("volunteer_id") or "").strip()
+    volunteer_section = (args.get("volunteer_section") or "").strip()
     payment_status = (args.get("payment_status") or "").strip()
     delivery_status = (args.get("delivery_status") or "").strip()
     place = (args.get("place") or "").strip()
 
     query = """
-        SELECT o.*, COALESCE(u.name, 'Direct / Admin') AS volunteer_name
+        SELECT o.*,
+               COALESCE(u.name, 'Direct / Admin') AS volunteer_name,
+               COALESCE(u.section, 'Direct') AS volunteer_section
         FROM orders o
         LEFT JOIN users u ON o.volunteer_id = u.id
         WHERE 1=1
@@ -927,6 +955,9 @@ def _build_orders_query(args):
         else:
             query += " AND o.volunteer_id = ?"
             params.append(volunteer_id)
+    if volunteer_section in VOLUNTEER_SECTIONS:
+        query += " AND u.section = ?"
+        params.append(volunteer_section)
     if payment_status in ("Paid", "Pending"):
         query += " AND o.payment_status = ?"
         params.append(payment_status)
@@ -941,6 +972,7 @@ def _build_orders_query(args):
     return query, params, {
         "q": q,
         "volunteer_id": volunteer_id,
+        "volunteer_section": volunteer_section,
         "payment_status": payment_status,
         "delivery_status": delivery_status,
         "place": place,
@@ -978,6 +1010,7 @@ def admin_orders():
         places=places,
         filters=filters,
         summary=summary,
+        volunteer_sections=VOLUNTEER_SECTIONS,
     )
 
 
@@ -1698,25 +1731,33 @@ def admin_delete_donation(donation_id):
 @app.route("/admin/volunteers")
 @admin_required
 def admin_volunteers():
+    section_filter = (request.args.get("section") or "").strip()
     conn = get_db()
-    volunteers = conn.execute(
-        """
+    query = """
         SELECT u.*,
                COUNT(o.id) AS order_count,
                COALESCE(SUM(o.quantity), 0) AS total_packets,
                COALESCE(SUM(o.total_amount), 0) AS total_amount
         FROM users u
         LEFT JOIN orders o ON u.id = o.volunteer_id
+    """
+    params = []
+    if section_filter in VOLUNTEER_SECTIONS:
+        query += " WHERE u.section = ?"
+        params.append(section_filter)
+    query += """
         GROUP BY u.id
         ORDER BY total_packets DESC, u.created_at DESC
-        """
-    ).fetchall()
+    """
+    volunteers = conn.execute(query, params).fetchall()
     conn.close()
 
     return render_template(
         "admin_volunteers.html",
         active_page="volunteers",
         volunteers=volunteers,
+        section_filter=section_filter,
+        volunteer_sections=VOLUNTEER_SECTIONS,
     )
 
 
@@ -1728,6 +1769,7 @@ def admin_add_volunteer():
     password = request.form.get("password") or ""
     phone = (request.form.get("phone") or "").strip()
     department = (request.form.get("department") or "").strip()
+    section = normalize_section(request.form.get("section"))
     email = (request.form.get("email") or "").strip().lower()
 
     if not name or not username or not password:
@@ -1745,14 +1787,14 @@ def admin_add_volunteer():
 
     conn.execute(
         """
-        INSERT INTO users (name, email, phone, department, username, password_hash, is_active)
-        VALUES (?, ?, ?, ?, ?, ?, 1)
+        INSERT INTO users (name, email, phone, department, section, username, password_hash, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1)
         """,
-        (name, email, phone, department, username, generate_password_hash(password)),
+        (name, email, phone, department, section, username, generate_password_hash(password)),
     )
     conn.commit()
     conn.close()
-    flash(f"Volunteer '{name}' (@{username}) created.", "success")
+    flash(f"Volunteer '{name}' (@{username}) added to {section}.", "success")
     return redirect(url_for("admin_volunteers"))
 
 
@@ -1764,6 +1806,8 @@ def admin_bulk_add_volunteers():
     passwords = request.form.getlist("password[]")
     phones = request.form.getlist("phone[]")
     departments = request.form.getlist("department[]")
+    sections = request.form.getlist("section[]")
+    default_section = normalize_section(request.form.get("default_section"))
     emails = request.form.getlist("email[]")
 
     conn = get_db()
@@ -1776,6 +1820,7 @@ def admin_bulk_add_volunteers():
         password = passwords[idx] if idx < len(passwords) else ""
         phone = (phones[idx] if idx < len(phones) else "").strip()
         department = (departments[idx] if idx < len(departments) else "").strip()
+        sec = normalize_section(sections[idx] if idx < len(sections) and sections[idx] else default_section)
         email = (emails[idx] if idx < len(emails) else "").strip().lower()
 
         if not name and not username and not password:
@@ -1794,10 +1839,10 @@ def admin_bulk_add_volunteers():
 
         conn.execute(
             """
-            INSERT INTO users (name, email, phone, department, username, password_hash, is_active)
-            VALUES (?, ?, ?, ?, ?, ?, 1)
+            INSERT INTO users (name, email, phone, department, section, username, password_hash, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1)
             """,
-            (name, email, phone, department, username, generate_password_hash(password)),
+            (name, email, phone, department, sec, username, generate_password_hash(password)),
         )
         added += 1
 
