@@ -15,6 +15,10 @@
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition">
                 Export Excel
             </a>
+            <a href="{{ url_for('admin_orders_export_pdf', **filters) }}"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 transition">
+                Export PDF
+            </a>
             <a href="{{ url_for('admin_export_orders', **filters) }}"
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -83,6 +87,12 @@
             <option value="Pending" {% if filters.payment_status == 'Pending' %}selected{% endif %}>Pending</option>
         </select>
 
+        <select name="payment_method" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Modes</option>
+            <option value="Cash" {% if filters.payment_method == 'Cash' %}selected{% endif %}>Cash</option>
+            <option value="UPI" {% if filters.payment_method == 'UPI' %}selected{% endif %}>UPI</option>
+        </select>
+
         <select name="delivery_status" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
             <option value="">All Delivery</option>
             <option value="Delivered" {% if filters.delivery_status == 'Delivered' %}selected{% endif %}>Delivered</option>
@@ -97,7 +107,7 @@
         </select>
 
         <button type="submit" class="px-4 py-2 rounded-xl forest-gradient text-white text-xs font-semibold">Apply</button>
-        {% if filters.q or filters.volunteer_id or filters.volunteer_section or filters.payment_status or filters.delivery_status or filters.place %}
+        {% if filters.q or filters.volunteer_id or filters.volunteer_section or filters.payment_status or filters.payment_method or filters.delivery_status or filters.place %}
         <a href="{{ url_for('admin_orders') }}" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100">Reset</a>
         {% endif %}
     </form>

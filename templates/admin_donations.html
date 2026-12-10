@@ -10,9 +10,13 @@
             <p class="text-xs text-slate-500 mt-0.5">Manage preset donation items, in-kind ingredients, and cash contributions.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
-            <a href="{{ url_for('admin_donations_export_excel', section=section_filter, q=q) }}"
-               class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
+            <a href="{{ url_for('admin_donations_export_excel', **filters) }}"
+               class="px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition">
                 Export Excel
+            </a>
+            <a href="{{ url_for('admin_donations_export_pdf', **filters) }}"
+               class="px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 transition">
+                Export PDF
             </a>
             <button type="button" onclick="openModal('presetItemsModal')"
                 class="px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition">
@@ -49,32 +53,43 @@
         </div>
     </div>
 
-    <!-- Section Filter & Search Bar -->
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ url_for('admin_donations', q=q) }}"
-               class="px-3.5 py-1.5 rounded-full text-xs font-semibold border transition
-               {% if not section_filter %} bg-slate-900 text-white border-slate-900 {% else %} bg-white text-slate-600 border-slate-200 hover:bg-slate-50 {% endif %}">
-                All Sections
-            </a>
+    <!-- Combined All-in-One Filter Bar (Section + Item/Ingredient + Paid/Unpaid + Mode + Search) -->
+    <form method="GET" action="{{ url_for('admin_donations') }}" class="bg-white rounded-2xl border border-slate-200/90 p-3.5 flex flex-wrap items-center gap-2.5">
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Search donor, item, notes..."
+            class="flex-1 min-w-[160px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-700">
+
+        <select name="section" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Sections</option>
             {% for sec in donation_sections %}
-            <a href="{{ url_for('admin_donations', section=sec, q=q) }}"
-               class="px-3.5 py-1.5 rounded-full text-xs font-semibold border transition
-               {% if section_filter == sec %} bg-emerald-700 text-white border-emerald-700 {% else %} bg-white text-slate-600 border-slate-200 hover:bg-slate-50 {% endif %}">
-                {{ sec }}
-            </a>
+            <option value="{{ sec }}" {% if filters.section == sec %}selected{% endif %}>{{ sec }}</option>
             {% endfor %}
-        </div>
-        <form method="GET" action="{{ url_for('admin_donations') }}" class="flex items-center gap-2">
-            <input type="hidden" name="section" value="{{ section_filter }}">
-            <input type="text" name="q" value="{{ q }}" placeholder="Search item, donor, notes..."
-                class="w-56 sm:w-64 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-700">
-            <button type="submit" class="px-3.5 py-2 rounded-xl forest-gradient text-white text-xs font-semibold">Search</button>
-            {% if q %}
-            <a href="{{ url_for('admin_donations', section=section_filter) }}" class="px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100">Reset</a>
-            {% endif %}
-        </form>
-    </div>
+        </select>
+
+        <select name="item" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Items / Ingredients</option>
+            {% for pi in preset_items %}
+            <option value="{{ pi.name }}" {% if filters.item|lower == pi.name|lower %}selected{% endif %}>{{ pi.name }}</option>
+            {% endfor %}
+            <option value="Cash Contribution" {% if filters.item|lower == 'cash contribution' %}selected{% endif %}>Cash Contribution</option>
+        </select>
+
+        <select name="payment_status" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Status</option>
+            <option value="Paid" {% if filters.payment_status == 'Paid' %}selected{% endif %}>Paid</option>
+            <option value="Unpaid" {% if filters.payment_status == 'Unpaid' %}selected{% endif %}>Unpaid</option>
+        </select>
+
+        <select name="payment_method" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+            <option value="">All Modes</option>
+            <option value="Cash" {% if filters.payment_method == 'Cash' %}selected{% endif %}>Cash</option>
+            <option value="GPay" {% if filters.payment_method == 'GPay' %}selected{% endif %}>GPay</option>
+        </select>
+
+        <button type="submit" class="px-4 py-2 rounded-xl forest-gradient text-white text-xs font-semibold">Apply</button>
+        {% if filters.q or filters.section or filters.item or filters.payment_status or filters.payment_method %}
+        <a href="{{ url_for('admin_donations') }}" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100">Reset</a>
+        {% endif %}
+    </form>
 
     <!-- Pending Donation Requests (from Public "Donate This" button) -->
     {% if pending_donations %}

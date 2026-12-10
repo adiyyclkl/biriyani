@@ -26,6 +26,7 @@ from flask import (
 
 from database import get_db, get_settings, init_db
 from excel_utils import build_sample_excel, read_spreadsheet_rows
+from pdf_utils import build_pdf_download
 
 load_dotenv()
 
@@ -1007,6 +1008,7 @@ def _build_orders_query(args):
     volunteer_id = (args.get("volunteer_id") or "").strip()
     volunteer_section = (args.get("volunteer_section") or "").strip()
     payment_status = (args.get("payment_status") or "").strip()
+    payment_method = (args.get("payment_method") or "").strip()
     delivery_status = (args.get("delivery_status") or "").strip()
     place = (args.get("place") or "").strip()
 
@@ -1035,6 +1037,9 @@ def _build_orders_query(args):
     if payment_status in ("Paid", "Pending"):
         query += " AND o.payment_status = ?"
         params.append(payment_status)
+    if payment_method in ("Cash", "UPI"):
+        query += " AND o.payment_method = ?"
+        params.append(payment_method)
     if delivery_status in ("Pending", "Delivered"):
         query += " AND o.delivery_status = ?"
         params.append(delivery_status)
@@ -1048,6 +1053,7 @@ def _build_orders_query(args):
         "volunteer_id": volunteer_id,
         "volunteer_section": volunteer_section,
         "payment_status": payment_status,
+        "payment_method": payment_method,
         "delivery_status": delivery_status,
         "place": place,
     }
@@ -1410,6 +1416,36 @@ def admin_orders_export_excel():
     return build_sample_excel(headers, rows, filename, sheet_name="Orders")
 
 
+@app.route("/admin/orders/export-pdf")
+@admin_required
+def admin_orders_export_pdf():
+    conn = get_db()
+    settings = get_settings(conn)
+    query, params, filters = _build_orders_query(request.args)
+    orders = conn.execute(query, params).fetchall()
+    conn.close()
+
+    active = [f"{k}={v}" for k, v in filters.items() if v]
+    subtitle = f"{settings['event_name']} — Orders Report" + (f" ({', '.join(active)})" if active else "")
+    headers = ["ID", "Customer", "Phone", "Pkts", "Amount", "Place", "Payment", "Delivery", "Volunteer (Section)"]
+    rows = [
+        [
+            o["id"],
+            o["customer_name"],
+            o["phone"],
+            o["quantity"],
+            f"Rs. {float(o['total_amount']):,.0f}",
+            o["place"],
+            f"{o['payment_status']} ({o['payment_method']})",
+            o["delivery_status"],
+            f"{o['volunteer_name']} ({o['volunteer_section']})",
+        ]
+        for o in orders
+    ]
+    filename = f"biriyani_orders_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
+    return build_pdf_download("Orders Report", subtitle, headers, rows, filename)
+
+
 @app.route("/admin/orders/sample-excel")
 @admin_required
 def admin_orders_sample_excel():
@@ -1471,24 +1507,43 @@ def admin_orders_import_excel():
 # ---------------------------------------------------------------------------
 # 3d. Admin Expenses Management
 # ---------------------------------------------------------------------------
+def _build_expenses_query(args):
+    q = (args.get("q") or "").strip()
+    category = (args.get("category") or "").strip()
+    date_from = (args.get("date_from") or "").strip()
+    date_to = (args.get("date_to") or "").strip()
+
+    query = "SELECT * FROM expenses WHERE 1=1"
+    params = []
+    if q:
+        query += " AND (title LIKE ? OR category LIKE ? OR notes LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q])
+    if category:
+        query += " AND category = ?"
+        params.append(category)
+    if date_from:
+        query += " AND expense_date >= ?"
+        params.append(date_from)
+    if date_to:
+        query += " AND expense_date <= ?"
+        params.append(date_to)
+    query += " ORDER BY expense_date DESC, id DESC"
+    return query, params, {"q": q, "category": category, "date_from": date_from, "date_to": date_to}
+
+
 @app.route("/admin/expenses")
 @admin_required
 def admin_expenses():
-    q = (request.args.get("q") or "").strip()
     conn = get_db()
-    query = "SELECT * FROM expenses"
-    params = []
-    if q:
-        query += " WHERE title LIKE ? OR category LIKE ? OR notes LIKE ?"
-        like_q = f"%{q}%"
-        params.extend([like_q, like_q, like_q])
-    query += " ORDER BY expense_date DESC, id DESC"
+    query, params, filters = _build_expenses_query(request.args)
     expenses = conn.execute(query, params).fetchall()
     total_expenses = sum(float(e["amount"]) for e in expenses)
 
     category_rows = conn.execute(
         "SELECT category, SUM(amount) AS total FROM expenses GROUP BY category ORDER BY total DESC"
     ).fetchall()
+    categories = [r["category"] for r in conn.execute("SELECT DISTINCT category FROM expenses ORDER BY category ASC").fetchall()]
     conn.close()
 
     return render_template(
@@ -1497,23 +1552,18 @@ def admin_expenses():
         expenses=expenses,
         total_expenses=total_expenses,
         category_rows=category_rows,
+        categories=categories,
         today_str=datetime.now().strftime("%Y-%m-%d"),
-        q=q,
+        filters=filters,
+        q=filters["q"],
     )
 
 
 @app.route("/admin/expenses/export-excel")
 @admin_required
 def admin_expenses_export_excel():
-    q = (request.args.get("q") or "").strip()
     conn = get_db()
-    query = "SELECT * FROM expenses"
-    params = []
-    if q:
-        query += " WHERE title LIKE ? OR category LIKE ? OR notes LIKE ?"
-        like_q = f"%{q}%"
-        params.extend([like_q, like_q, like_q])
-    query += " ORDER BY expense_date DESC, id DESC"
+    query, params, _ = _build_expenses_query(request.args)
     expenses = conn.execute(query, params).fetchall()
     conn.close()
 
@@ -1521,6 +1571,24 @@ def admin_expenses_export_excel():
     rows = [[e["id"], e["title"], e["category"], float(e["amount"]), e["expense_date"], e["notes"] or ""] for e in expenses]
     filename = f"expenses_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
     return build_sample_excel(headers, rows, filename, sheet_name="Expenses")
+
+
+@app.route("/admin/expenses/export-pdf")
+@admin_required
+def admin_expenses_export_pdf():
+    conn = get_db()
+    settings = get_settings(conn)
+    query, params, filters = _build_expenses_query(request.args)
+    expenses = conn.execute(query, params).fetchall()
+    conn.close()
+
+    total_exp = sum(float(e["amount"]) for e in expenses)
+    active = [f"{k}={v}" for k, v in filters.items() if v]
+    subtitle = f"{settings['event_name']} — Total: Rs. {total_exp:,.2f}" + (f" ({', '.join(active)})" if active else "")
+    headers = ["ID", "Title", "Category", "Amount", "Date", "Notes"]
+    rows = [[e["id"], e["title"], e["category"], f"Rs. {float(e['amount']):,.2f}", e["expense_date"], e["notes"] or ""] for e in expenses]
+    filename = f"expenses_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
+    return build_pdf_download("Expenses Report", subtitle, headers, rows, filename)
 
 
 @app.route("/admin/expenses/add", methods=["POST"])
@@ -1689,22 +1757,46 @@ def admin_expenses_import_excel():
 # ---------------------------------------------------------------------------
 # 3e. Admin Donations Management
 # ---------------------------------------------------------------------------
-@app.route("/admin/donations")
-@admin_required
-def admin_donations():
-    section_filter = (request.args.get("section") or "").strip()
-    q = (request.args.get("q") or "").strip()
-    conn = get_db()
+def _build_donations_query(args):
+    section_filter = (args.get("section") or "").strip()
+    item_filter = (args.get("item") or "").strip()
+    payment_status = (args.get("payment_status") or "").strip()
+    payment_method = (args.get("payment_method") or "").strip()
+    q = (args.get("q") or "").strip()
+
     query = "SELECT * FROM donations WHERE status = 'Approved'"
     params = []
     if section_filter in DONATION_SECTIONS:
         query += " AND donor_section = ?"
         params.append(section_filter)
+    if item_filter:
+        query += " AND LOWER(item_name) LIKE LOWER(?)"
+        params.append(f"%{item_filter}%")
+    if payment_status in ("Paid", "Unpaid"):
+        query += " AND payment_status = ?"
+        params.append(payment_status)
+    if payment_method in ("Cash", "GPay"):
+        query += " AND payment_method = ?"
+        params.append(payment_method)
     if q:
         query += " AND (item_name LIKE ? OR donor_name LIKE ? OR notes LIKE ?)"
         like_q = f"%{q}%"
         params.extend([like_q, like_q, like_q])
     query += " ORDER BY donation_type ASC, id DESC"
+    return query, params, {
+        "section": section_filter,
+        "item": item_filter,
+        "payment_status": payment_status,
+        "payment_method": payment_method,
+        "q": q,
+    }
+
+
+@app.route("/admin/donations")
+@admin_required
+def admin_donations():
+    conn = get_db()
+    query, params, filters = _build_donations_query(request.args)
     donations = conn.execute(query, params).fetchall()
     pending_donations = conn.execute(
         "SELECT * FROM donations WHERE status = 'Pending' ORDER BY id DESC"
@@ -1724,28 +1816,18 @@ def admin_donations():
         preset_items=preset_items,
         in_kind_count=in_kind_count,
         total_cash=total_cash,
-        section_filter=section_filter,
+        section_filter=filters["section"],
         donation_sections=DONATION_SECTIONS,
-        q=q,
+        filters=filters,
+        q=filters["q"],
     )
 
 
 @app.route("/admin/donations/export-excel")
 @admin_required
 def admin_donations_export_excel():
-    section_filter = (request.args.get("section") or "").strip()
-    q = (request.args.get("q") or "").strip()
     conn = get_db()
-    query = "SELECT * FROM donations WHERE status = 'Approved'"
-    params = []
-    if section_filter in DONATION_SECTIONS:
-        query += " AND donor_section = ?"
-        params.append(section_filter)
-    if q:
-        query += " AND (item_name LIKE ? OR donor_name LIKE ? OR notes LIKE ?)"
-        like_q = f"%{q}%"
-        params.extend([like_q, like_q, like_q])
-    query += " ORDER BY donation_type ASC, id DESC"
+    query, params, _ = _build_donations_query(request.args)
     donations = conn.execute(query, params).fetchall()
     conn.close()
 
@@ -1756,6 +1838,35 @@ def admin_donations_export_excel():
     ]
     filename = f"donations_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
     return build_sample_excel(headers, rows, filename, sheet_name="Donations")
+
+
+@app.route("/admin/donations/export-pdf")
+@admin_required
+def admin_donations_export_pdf():
+    conn = get_db()
+    settings = get_settings(conn)
+    query, params, filters = _build_donations_query(request.args)
+    donations = conn.execute(query, params).fetchall()
+    conn.close()
+
+    active = [f"{k}={v}" for k, v in filters.items() if v]
+    subtitle = f"{settings['event_name']} — Donations Report" + (f" ({', '.join(active)})" if active else "")
+    headers = ["ID", "Type", "Item", "Qty / Amt", "Donor", "Section", "Payment", "Notes"]
+    rows = [
+        [
+            d["id"],
+            d["donation_type"],
+            d["item_name"],
+            f"Rs. {float(d['quantity']):,.0f}" if d["donation_type"] == "Cash" else f"{float(d['quantity']):g} {d['unit']}",
+            d["donor_name"],
+            d["donor_section"] or "Public",
+            f"{d['payment_status'] or 'Unpaid'} ({d['payment_method'] or 'Cash'})",
+            d["notes"] or "",
+        ]
+        for d in donations
+    ]
+    filename = f"donations_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
+    return build_pdf_download("Donations Report", subtitle, headers, rows, filename)
 
 
 @app.route("/admin/donations/<int:donation_id>/approve", methods=["POST"])
