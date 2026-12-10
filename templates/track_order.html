@@ -150,6 +150,22 @@
                 {% endif %}
             </div>
 
+            <!-- Instant UPI QR Payment Card (when Pending & UPI ID configured) -->
+            {% if order and upi_uri %}
+            <div class="bg-slate-50 border border-slate-200 rounded-3xl p-4 flex items-center justify-between gap-4">
+                <img src="{{ url_for('upi_qr_image', amount=order.total_amount, note=order.order_code) }}" alt="UPI QR"
+                     class="w-24 h-24 rounded-2xl border border-slate-200 bg-white p-1 shrink-0">
+                <div class="space-y-1.5 min-w-0">
+                    <p class="text-xs font-bold text-slate-900">Pay ₹{{ "{:,.0f}".format(order.total_amount) }} via UPI</p>
+                    <p class="text-[11px] text-slate-500 truncate">UPI ID: {{ settings.upi_id }}</p>
+                    <a href="{{ upi_uri }}"
+                       class="inline-block px-4 py-2 rounded-full bg-[#111315] hover:bg-slate-800 text-white text-xs font-semibold transition">
+                        Pay Now &rarr;
+                    </a>
+                </div>
+            </div>
+            {% endif %}
+
             <!-- Green Bottom Description Card (matching reference bottom card) -->
             {% if order %}
             <div class="bg-[#42b955] text-white rounded-3xl p-5 shadow-md space-y-3">

@@ -162,6 +162,16 @@
                     </div>
 
                     <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="shareTrackLink('{{ o.order_code or ('BIR-' ~ (1000 + o.id)) }}', this)"
+                           class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-semibold">
+                            Share Link
+                        </button>
+                        {% if settings.upi_id and o.payment_status == 'Pending' %}
+                        <button type="button" onclick="openUpiQrModal('{{ o.total_amount }}', '{{ o.order_code or ('BIR-' ~ (1000 + o.id)) }}', '{{ o.customer_name }}')"
+                           class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold">
+                            UPI QR
+                        </button>
+                        {% endif %}
                         <a href="{{ url_for('track_order', code=o.order_code or ('BIR-' ~ (1000 + o.id))) }}" target="_blank"
                            class="px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 hover:bg-slate-100 text-[11px] font-semibold">
                             Track
@@ -406,6 +416,27 @@
         </div>
     </div>
 
+    <!-- UPI QR Payment Modal -->
+    <div id="upiQrModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-3xl max-w-xs w-full p-6 shadow-2xl text-center space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900">Scan &amp; Pay via UPI</h3>
+                <button type="button" onclick="closeModal('upiQrModal')" class="text-slate-400 hover:text-slate-800 text-xl">&times;</button>
+            </div>
+            <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200 inline-block">
+                <img id="upiQrImg" src="" alt="UPI QR Code" class="w-48 h-48 mx-auto rounded-xl">
+            </div>
+            <div>
+                <p class="text-lg font-extrabold text-emerald-700" id="upiQrAmount"></p>
+                <p class="text-xs text-slate-500 mt-0.5" id="upiQrMeta"></p>
+                <p class="text-[11px] text-slate-400 mt-1">UPI ID: {{ settings.upi_id }}</p>
+            </div>
+            <button type="button" onclick="closeModal('upiQrModal')" class="w-full py-2.5 rounded-full bg-slate-900 text-white text-xs font-semibold">
+                Done
+            </button>
+        </div>
+    </div>
+
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script>
     const packetPrice = {{ settings.packet_price|float }};
@@ -453,6 +484,27 @@
     function submitUserBulkPayment(action) {
         document.getElementById('user_bulk_action').value = action;
         document.getElementById('userBulkPaymentForm').submit();
+    }
+
+    function shareTrackLink(code, btn) {
+        const url = window.location.origin + '/track?code=' + encodeURIComponent(code);
+        if (navigator.share) {
+            navigator.share({ title: 'Track Your Biriyani Order (' + code + ')', url: url }).catch(() => {});
+        } else {
+            navigator.clipboard.writeText(url).then(() => {
+                const orig = btn.textContent;
+                btn.textContent = 'Link Copied!';
+                setTimeout(() => { btn.textContent = orig; }, 1400);
+            });
+        }
+    }
+
+    function openUpiQrModal(amount, code, customerName) {
+        const img = document.getElementById('upiQrImg');
+        img.src = `/upi-qr?amount=${encodeURIComponent(amount)}&note=${encodeURIComponent(code)}`;
+        document.getElementById('upiQrAmount').textContent = '₹' + parseFloat(amount).toLocaleString('en-IN');
+        document.getElementById('upiQrMeta').textContent = customerName + ' · ' + code;
+        openModal('upiQrModal');
     }
 
     function copyCode(code, btn) {

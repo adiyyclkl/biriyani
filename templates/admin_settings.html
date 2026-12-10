@@ -29,6 +29,19 @@
             </div>
         </div>
 
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">UPI ID (for QR Payments)</label>
+                <input type="text" name="upi_id" value="{{ settings.upi_id or '' }}" placeholder="e.g., college@okicici"
+                    class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">UPI Payee Name</label>
+                <input type="text" name="upi_name" value="{{ settings.upi_name or settings.event_name }}" placeholder="e.g., Biriyani Challenge"
+                    class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+            </div>
+        </div>
+
         <div class="pt-3 border-t border-slate-100 space-y-3">
             <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Public Page Visibility</p>
 

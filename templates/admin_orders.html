@@ -165,7 +165,8 @@
                         </td>
                         <td class="px-4 py-3.5 font-semibold text-slate-400">
                             <span class="block text-slate-900 font-bold text-[11px]">{{ o.order_code or ('BIR-' ~ (1000 + o.id)) }}</span>
-                            <span class="text-[10px]">#{{ o.id }}</span>
+                            <button type="button" onclick="copyAdminTrackLink('{{ o.order_code or ('BIR-' ~ (1000 + o.id)) }}', this)"
+                                class="text-[10px] text-emerald-700 hover:underline font-semibold">Copy Link</button>
                         </td>
                         <td class="px-4 py-3.5">
                             <p class="font-bold text-slate-900">{{ o.customer_name }}</p>
@@ -514,6 +515,14 @@ function submitAdminBulk(action) {
     document.getElementById('adminBulkForm').submit();
 }
 
+function copyAdminTrackLink(code, btn) {
+    const url = window.location.origin + '/track?code=' + encodeURIComponent(code);
+    navigator.clipboard.writeText(url).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1200);
+    });
+}
 function addMoreBulkAdminRows(count) {
     const tbody = document.getElementById('bulkAdminRows');
     const firstRow = tbody.querySelector('tr');

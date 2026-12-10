@@ -134,6 +134,8 @@ def _init_postgres():
             packet_price DOUBLE PRECISION NOT NULL DEFAULT 120.0,
             show_detailed_expenses INTEGER NOT NULL DEFAULT 1,
             show_donor_names INTEGER NOT NULL DEFAULT 1,
+            upi_id TEXT NOT NULL DEFAULT '',
+            upi_name TEXT NOT NULL DEFAULT 'College Biriyani Challenge',
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         """,
@@ -174,6 +176,7 @@ def _init_postgres():
             payment_status TEXT NOT NULL DEFAULT 'Pending' CHECK (payment_status IN ('Paid', 'Pending')),
             payment_method TEXT NOT NULL DEFAULT 'Cash' CHECK (payment_method IN ('Cash', 'UPI')),
             delivery_status TEXT NOT NULL DEFAULT 'Pending' CHECK (delivery_status IN ('Pending', 'Delivered')),
+            cash_handover_status TEXT NOT NULL DEFAULT 'Pending',
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -232,6 +235,9 @@ def _init_postgres():
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'Cash'")
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS donor_section TEXT NOT NULL DEFAULT 'Public'")
     conn.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_code TEXT")
+    conn.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS cash_handover_status TEXT NOT NULL DEFAULT 'Pending'")
+    conn.execute("ALTER TABLE settings ADD COLUMN IF NOT EXISTS upi_id TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE settings ADD COLUMN IF NOT EXISTS upi_name TEXT NOT NULL DEFAULT 'College Biriyani Challenge'")
     conn.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
 
     preset_row = conn.execute("SELECT COUNT(*) AS cnt FROM donation_items").fetchone()
@@ -268,6 +274,8 @@ def _init_sqlite():
             packet_price REAL NOT NULL DEFAULT 120.0,
             show_detailed_expenses INTEGER NOT NULL DEFAULT 1,
             show_donor_names INTEGER NOT NULL DEFAULT 1,
+            upi_id TEXT NOT NULL DEFAULT '',
+            upi_name TEXT NOT NULL DEFAULT 'College Biriyani Challenge',
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -302,6 +310,7 @@ def _init_sqlite():
             payment_status TEXT NOT NULL DEFAULT 'Pending' CHECK (payment_status IN ('Paid', 'Pending')),
             payment_method TEXT NOT NULL DEFAULT 'Cash' CHECK (payment_method IN ('Cash', 'UPI')),
             delivery_status TEXT NOT NULL DEFAULT 'Pending' CHECK (delivery_status IN ('Pending', 'Delivered')),
+            cash_handover_status TEXT NOT NULL DEFAULT 'Pending',
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
@@ -389,8 +398,16 @@ def _init_sqlite():
     ord_cols = [r["name"] for r in cur.execute("PRAGMA table_info(orders)").fetchall()]
     if "order_code" not in ord_cols:
         cur.execute("ALTER TABLE orders ADD COLUMN order_code TEXT")
+    if "cash_handover_status" not in ord_cols:
+        cur.execute("ALTER TABLE orders ADD COLUMN cash_handover_status TEXT NOT NULL DEFAULT 'Pending'")
     cur.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
     cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_order_code ON orders(order_code) WHERE order_code IS NOT NULL")
+
+    set_cols = [r["name"] for r in cur.execute("PRAGMA table_info(settings)").fetchall()]
+    if "upi_id" not in set_cols:
+        cur.execute("ALTER TABLE settings ADD COLUMN upi_id TEXT NOT NULL DEFAULT ''")
+    if "upi_name" not in set_cols:
+        cur.execute("ALTER TABLE settings ADD COLUMN upi_name TEXT NOT NULL DEFAULT 'College Biriyani Challenge'")
 
     preset_count = cur.execute("SELECT COUNT(*) FROM donation_items").fetchone()[0]
     if preset_count == 0:

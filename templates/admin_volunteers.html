@@ -68,6 +68,7 @@
                         <th class="px-4 py-3">Orders</th>
                         <th class="px-4 py-3">Packets Collected</th>
                         <th class="px-4 py-3">Order Value</th>
+                        <th class="px-4 py-3">Cash Handover</th>
                         <th class="px-4 py-3">Status</th>
                         <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
@@ -110,6 +111,32 @@
                         <td class="px-4 py-3.5 font-extrabold text-emerald-700">{{ v.total_packets }} pkts</td>
                         <td class="px-4 py-3.5 font-bold text-slate-900">₹{{ "{:,.0f}".format(v.total_amount) }}</td>
                         <td class="px-4 py-3.5">
+                            {% set cash_col = v.cash_collected|float %}
+                            {% set cash_handed = v.cash_handed_over|float %}
+                            {% set cash_due = cash_col - cash_handed %}
+                            {% if cash_col <= 0 %}
+                                <span class="text-slate-400">No cash</span>
+                            {% elif cash_due <= 0 %}
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">₹{{ "{:,.0f}".format(cash_handed) }} Settled</span>
+                                    <form action="{{ url_for('admin_handover_volunteer_cash', user_id=v.id) }}" method="POST" class="inline">
+                                        <input type="hidden" name="action" value="undo">
+                                        <button type="submit" class="text-[10px] text-slate-400 hover:text-rose-600 underline">Undo</button>
+                                    </form>
+                                </div>
+                            {% else %}
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-bold text-amber-700">₹{{ "{:,.0f}".format(cash_due) }} due</span>
+                                    <form action="{{ url_for('admin_handover_volunteer_cash', user_id=v.id) }}" method="POST" class="inline">
+                                        <input type="hidden" name="action" value="handover">
+                                        <button type="submit" class="px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-semibold">
+                                            Mark Received
+                                        </button>
+                                    </form>
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3.5">
                             <span class="px-2.5 py-1 rounded-full font-semibold
                                 {% if v.is_active %} bg-emerald-50 text-emerald-700
                                 {% else %} bg-rose-50 text-rose-700 {% endif %}">
@@ -132,7 +159,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" class="px-4 py-10 text-center text-sm text-slate-400">No volunteers registered yet.</td>
+                        <td colspan="9" class="px-4 py-10 text-center text-sm text-slate-400">No volunteers registered yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

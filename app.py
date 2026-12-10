@@ -74,6 +74,20 @@ def generate_unique_order_code(conn) -> str:
             return code
     return f"BIR-{secrets.randbelow(90000) + 10000}"
 
+
+def build_upi_uri(upi_id: str, upi_name: str, amount: float = 0, note: str = "") -> str:
+    """Build a standard NPCI upi://pay deep link URI."""
+    params = {
+        "pa": upi_id.strip(),
+        "pn": (upi_name or "College Biriyani Challenge").strip(),
+        "cu": "INR",
+    }
+    if amount and amount > 0:
+        params["am"] = f"{amount:.2f}"
+    if note:
+        params["tn"] = note.strip()
+    return "upi://pay?" + urllib.parse.urlencode(params)
+
 MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.gmail.com")
 MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
 MAIL_USERNAME = os.getenv("MAIL_USERNAME", "").strip()
@@ -365,12 +379,49 @@ def track_order():
         ).fetchone()
     conn.close()
 
+    upi_uri = ""
+    if order and order["payment_status"] == "Pending" and settings["upi_id"]:
+        upi_uri = build_upi_uri(
+            settings["upi_id"],
+            settings["upi_name"],
+            float(order["total_amount"]),
+            order["order_code"] or f"Order #{order['id']}",
+        )
+
     return render_template(
         "track_order.html",
         settings=settings,
         code=code_raw,
         order=order,
+        upi_uri=upi_uri,
     )
+
+
+@app.route("/upi-qr")
+def upi_qr_image():
+    """Return a PNG QR code for the configured UPI ID (with optional amount & note)."""
+    import qrcode
+
+    settings = get_settings()
+    upi_id = (settings["upi_id"] or "").strip()
+    if not upi_id:
+        return Response("UPI ID not configured", status=404)
+
+    try:
+        amount = float(request.args.get("amount", 0) or 0)
+    except ValueError:
+        amount = 0.0
+    note = (request.args.get("note") or "").strip()
+    uri = build_upi_uri(upi_id, settings["upi_name"], amount, note)
+
+    qr = qrcode.QRCode(box_size=8, border=2)
+    qr.add_data(uri)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#0f172a", back_color="white")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return Response(buf.getvalue(), mimetype="image/png")
 
 
 # ---------------------------------------------------------------------------
@@ -2266,7 +2317,9 @@ def admin_volunteers():
         SELECT u.*,
                COUNT(o.id) AS order_count,
                COALESCE(SUM(o.quantity), 0) AS total_packets,
-               COALESCE(SUM(o.total_amount), 0) AS total_amount
+               COALESCE(SUM(o.total_amount), 0) AS total_amount,
+               COALESCE(SUM(CASE WHEN o.payment_status = 'Paid' AND o.payment_method = 'Cash' THEN o.total_amount ELSE 0 END), 0) AS cash_collected,
+               COALESCE(SUM(CASE WHEN o.payment_status = 'Paid' AND o.payment_method = 'Cash' AND o.cash_handover_status = 'Handed Over' THEN o.total_amount ELSE 0 END), 0) AS cash_handed_over
         FROM users u
         LEFT JOIN orders o ON u.id = o.volunteer_id
         WHERE 1=1
@@ -2306,7 +2359,9 @@ def admin_volunteers_export_excel():
         SELECT u.*,
                COUNT(o.id) AS order_count,
                COALESCE(SUM(o.quantity), 0) AS total_packets,
-               COALESCE(SUM(o.total_amount), 0) AS total_amount
+               COALESCE(SUM(o.total_amount), 0) AS total_amount,
+               COALESCE(SUM(CASE WHEN o.payment_status = 'Paid' AND o.payment_method = 'Cash' THEN o.total_amount ELSE 0 END), 0) AS cash_collected,
+               COALESCE(SUM(CASE WHEN o.payment_status = 'Paid' AND o.payment_method = 'Cash' AND o.cash_handover_status = 'Handed Over' THEN o.total_amount ELSE 0 END), 0) AS cash_handed_over
         FROM users u
         LEFT JOIN orders o ON u.id = o.volunteer_id
         WHERE 1=1
@@ -2489,6 +2544,30 @@ def admin_volunteers_import_excel():
     return redirect(url_for("admin_volunteers"))
 
 
+@app.route("/admin/volunteers/<int:user_id>/handover-cash", methods=["POST"])
+@admin_required
+def admin_handover_volunteer_cash(user_id):
+    action = request.form.get("action", "handover")
+    conn = get_db()
+    user = conn.execute("SELECT name FROM users WHERE id = ?", (user_id,)).fetchone()
+    if user:
+        if action == "undo":
+            conn.execute(
+                "UPDATE orders SET cash_handover_status = 'Pending' WHERE volunteer_id = ? AND payment_status = 'Paid' AND payment_method = 'Cash'",
+                (user_id,),
+            )
+            flash(f"Cash handover reset to Pending for {user['name']}.", "warning")
+        else:
+            conn.execute(
+                "UPDATE orders SET cash_handover_status = 'Handed Over' WHERE volunteer_id = ? AND payment_status = 'Paid' AND payment_method = 'Cash'",
+                (user_id,),
+            )
+            flash(f"Marked all collected cash from {user['name']} as Handed Over!", "success")
+        conn.commit()
+    conn.close()
+    return redirect(url_for("admin_volunteers"))
+
+
 @app.route("/admin/volunteers/<int:user_id>/toggle-status", methods=["POST"])
 @admin_required
 def admin_toggle_volunteer(user_id):
@@ -2534,6 +2613,8 @@ def admin_settings():
 
         show_detailed_expenses = 1 if request.form.get("show_detailed_expenses") else 0
         show_donor_names = 1 if request.form.get("show_donor_names") else 0
+        upi_id = (request.form.get("upi_id") or "").strip()
+        upi_name = (request.form.get("upi_name") or "College Biriyani Challenge").strip()
 
         if not event_name or target_orders <= 0 or packet_price <= 0:
             flash("Event Name, Target Orders (> 0), and Packet Price (> 0) are required.", "error")
@@ -2545,10 +2626,11 @@ def admin_settings():
             UPDATE settings
             SET event_name = ?, target_orders = ?, packet_price = ?,
                 show_detailed_expenses = ?, show_donor_names = ?,
+                upi_id = ?, upi_name = ?,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = 1
             """,
-            (event_name, target_orders, packet_price, show_detailed_expenses, show_donor_names),
+            (event_name, target_orders, packet_price, show_detailed_expenses, show_donor_names, upi_id, upi_name),
         )
         conn.commit()
         conn.close()
