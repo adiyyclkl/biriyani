@@ -19,6 +19,10 @@
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 transition">
                 Export PDF
             </a>
+            <a href="{{ url_for('admin_orders_packing_list_pdf', delivery_status=filters.delivery_status) }}"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition">
+                Packing List PDF
+            </a>
             <a href="{{ url_for('admin_export_orders', **filters) }}"
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

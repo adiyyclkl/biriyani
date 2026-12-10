@@ -1544,6 +1544,46 @@ def admin_orders_export_pdf():
     return build_pdf_download("Orders Report", subtitle, headers, rows, filename)
 
 
+@app.route("/admin/orders/packing-list-pdf")
+@admin_required
+def admin_orders_packing_list_pdf():
+    """Generate a Kitchen Packing List PDF grouped by Place / Delivery Address."""
+    conn = get_db()
+    settings = get_settings(conn)
+    delivery_filter = (request.args.get("delivery_status") or "").strip()
+
+    query = """
+        SELECT place,
+               COUNT(*) AS order_count,
+               COALESCE(SUM(quantity), 0) AS total_packets,
+               COALESCE(SUM(CASE WHEN payment_status = 'Paid' THEN quantity ELSE 0 END), 0) AS paid_packets,
+               COALESCE(SUM(CASE WHEN payment_status = 'Pending' THEN quantity ELSE 0 END), 0) AS pending_packets
+        FROM orders
+    """
+    params = []
+    if delivery_filter in ("Pending", "Delivered"):
+        query += " WHERE delivery_status = ?"
+        params.append(delivery_filter)
+    query += " GROUP BY place ORDER BY total_packets DESC, place ASC"
+
+    grouped = conn.execute(query, params).fetchall()
+    conn.close()
+
+    grand_packets = sum(int(r["total_packets"]) for r in grouped)
+    grand_orders = sum(int(r["order_count"]) for r in grouped)
+    subtitle = f"{settings['event_name']} — Total: {grand_packets} Packets across {grand_orders} Orders"
+    if delivery_filter:
+        subtitle += f" ({delivery_filter} Delivery Only)"
+
+    headers = ["#", "Place / Delivery Location", "Orders", "Total Packets", "Paid Pkts", "Pending Pkts"]
+    rows = [
+        [idx + 1, r["place"], r["order_count"], r["total_packets"], r["paid_packets"], r["pending_packets"]]
+        for idx, r in enumerate(grouped)
+    ]
+    filename = f"kitchen_packing_list_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
+    return build_pdf_download("Kitchen Packing List (By Place)", subtitle, headers, rows, filename, landscape_mode=False)
+
+
 @app.route("/admin/orders/sample-excel")
 @admin_required
 def admin_orders_sample_excel():
