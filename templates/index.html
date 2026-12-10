@@ -162,6 +162,22 @@
             </div>
         </section>
 
+        <!-- Track Order Search Card (Customer Code Lookup) -->
+        <section class="bg-white rounded-[24px] p-4 shadow-xs border border-slate-200/70">
+            <form action="{{ url_for('track_order') }}" method="GET" class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+                <div class="relative flex-1 min-w-[200px]">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    <input type="text" name="code" required placeholder="Track your order — enter code (e.g., BIR-4913)"
+                        class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+                <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#42b955] hover:bg-[#38a449] text-white text-xs sm:text-sm font-bold transition shadow-xs">
+                    Track Order
+                </button>
+            </form>
+        </section>
+
         <!-- Shortcuts Strip (matching Finova Transfer / Upload / IBAN / Tap & Pay) -->
         <section class="space-y-2.5">
             <div class="flex items-center justify-between px-1">

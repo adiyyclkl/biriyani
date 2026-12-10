@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order Details — {{ settings.event_name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex justify-center sm:py-6 sm:px-4">
+    <!-- Mobile-First App Shell (matching Order details reference) -->
+    <div class="w-full max-w-[440px] bg-white sm:rounded-[34px] shadow-xl overflow-hidden flex flex-col min-h-screen sm:min-h-[780px]">
+        <!-- Vibrant Green Top Header -->
+        <header class="bg-[#42b955] text-white px-5 pt-6 pb-10 flex items-center justify-between">
+            <a href="{{ url_for('index') }}" class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition" title="Back to Home">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                </svg>
+            </a>
+            <h1 class="text-base font-bold tracking-tight">Order details</h1>
+            <div class="w-9"></div>
+        </header>
+
+        <!-- Overlapping White Sheet -->
+        <main class="relative -mt-5 bg-white rounded-t-[28px] px-5 pt-6 pb-8 flex-1 flex flex-col justify-between space-y-6">
+            <div class="space-y-6">
+                <!-- Search by Order Code -->
+                <form method="GET" action="{{ url_for('track_order') }}" class="flex items-center gap-2">
+                    <div class="relative flex-1">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                        </svg>
+                        <input type="text" name="code" value="{{ code }}" placeholder="Enter Order Code (e.g., BIR-1001)"
+                            class="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#42b955]">
+                    </div>
+                    <button type="submit" class="px-4 py-2.5 rounded-2xl bg-[#42b955] hover:bg-[#38a449] text-white text-xs font-bold transition">
+                        Track
+                    </button>
+                </form>
+
+                {% if order %}
+                {% set is_paid = (order.payment_status == 'Paid') %}
+                {% set is_delivered = (order.delivery_status == 'Delivered') %}
+
+                <!-- Vertical Order Timeline (strictly matching reference) -->
+                <div class="space-y-0 px-1">
+                    <!-- Step 1: Order Placed -->
+                    <div class="flex items-start gap-3">
+                        <div class="w-16 pt-1 text-right text-[11px] font-bold text-slate-700 shrink-0">
+                            {{ order.created_at|string|truncate(16, True, '')|replace(' ', '<br>')|safe if order.created_at else 'Placed' }}
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="w-7 h-7 rounded-full bg-[#42b955] text-white flex items-center justify-center shrink-0 shadow-xs">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                            </div>
+                            <div class="w-0.5 h-12 bg-slate-300 my-1"></div>
+                        </div>
+                        <div class="pt-0.5 pb-4">
+                            <h2 class="text-sm font-bold text-slate-900">Order Placed</h2>
+                            <p class="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                                Your order <strong class="text-slate-600">{{ order.order_code }}</strong> was placed for {{ order.place }}.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Step 2: Payment Status -->
+                    <div class="flex items-start gap-3">
+                        <div class="w-16 pt-1 text-right text-[11px] font-bold text-slate-700 shrink-0">
+                            {{ order.payment_method }}
+                        </div>
+                        <div class="flex flex-col items-center">
+                            {% if is_paid %}
+                            <div class="w-7 h-7 rounded-full bg-[#42b955] text-white flex items-center justify-center shrink-0 shadow-xs">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                            </div>
+                            {% else %}
+                            <div class="w-7 h-7 rounded-full bg-amber-400 text-white flex items-center justify-center shrink-0 text-xs font-bold">
+                                !
+                            </div>
+                            {% endif %}
+                            <div class="w-0.5 h-12 bg-slate-300 my-1"></div>
+                        </div>
+                        <div class="pt-0.5 pb-4">
+                            <h2 class="text-sm font-bold text-slate-900">{{ 'Payment Paid' if is_paid else 'Payment Pending' }}</h2>
+                            <p class="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                                {% if is_paid %}
+                                Payment of ₹{{ "{:,.0f}".format(order.total_amount) }} received via {{ order.payment_method }}.
+                                {% else %}
+                                ₹{{ "{:,.0f}".format(order.total_amount) }} pending via {{ order.payment_method }}.
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Step 3: Confirmed / Preparing -->
+                    <div class="flex items-start gap-3">
+                        <div class="w-16 pt-1 text-right text-[11px] font-bold text-slate-700 shrink-0">
+                            Confirmed
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <div class="w-7 h-7 rounded-full bg-[#42b955] text-white flex items-center justify-center shrink-0 shadow-xs">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                            </div>
+                            <div class="w-0.5 h-12 bg-slate-300 my-1"></div>
+                        </div>
+                        <div class="pt-0.5 pb-4">
+                            <h2 class="text-sm font-bold text-slate-900">Confirmed &amp; Preparing</h2>
+                            <p class="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                                Handled by {{ order.volunteer_name }}. Your biriyani is scheduled for delivery.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Step 4: Delivered -->
+                    <div class="flex items-start gap-3">
+                        <div class="w-16 pt-1 text-right text-[11px] font-bold {{ 'text-slate-700' if is_delivered else 'text-slate-300' }} shrink-0">
+                            {{ 'Done' if is_delivered else 'Soon' }}
+                        </div>
+                        <div class="flex flex-col items-center">
+                            {% if is_delivered %}
+                            <div class="w-7 h-7 rounded-full bg-[#42b955] text-white flex items-center justify-center shrink-0 shadow-xs">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                            </div>
+                            {% else %}
+                            <div class="w-7 h-7 rounded-full bg-slate-200 shrink-0"></div>
+                            {% endif %}
+                        </div>
+                        <div class="pt-0.5">
+                            <h2 class="text-sm font-bold text-slate-900">Delivered</h2>
+                            <p class="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                                {% if is_delivered %}
+                                Delivered successfully to {{ order.place }}. Enjoy!
+                                {% else %}
+                                Your order is confirmed. Will deliver soon to {{ order.place }}.
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                {% elif code %}
+                <div class="rounded-2xl bg-rose-50 border border-rose-200 p-5 text-center space-y-1">
+                    <p class="text-sm font-bold text-rose-800">Order Not Found</p>
+                    <p class="text-xs text-rose-600">No order matched code <strong>{{ code }}</strong>. Please check the code from your volunteer.</p>
+                </div>
+                {% else %}
+                <div class="rounded-2xl bg-slate-50 border border-slate-200 p-6 text-center space-y-2">
+                    <p class="text-sm font-bold text-slate-800">Track Your Biriyani Order</p>
+                    <p class="text-xs text-slate-500">Enter the order code shared by your volunteer (e.g., <strong>BIR-4913</strong>) to view live order &amp; delivery status.</p>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Green Bottom Description Card (matching reference bottom card) -->
+            {% if order %}
+            <div class="bg-[#42b955] text-white rounded-3xl p-5 shadow-md space-y-3">
+                <p class="text-sm font-bold">Description</p>
+                <div class="flex items-center gap-3.5">
+                    <div class="w-16 h-16 rounded-2xl bg-white text-[#42b955] flex flex-col items-center justify-center shrink-0 shadow-xs font-extrabold">
+                        <span class="text-lg leading-none">{{ order.quantity }}x</span>
+                        <span class="text-[10px] uppercase mt-0.5">Pkts</span>
+                    </div>
+                    <div class="min-w-0 space-y-1">
+                        <p class="text-sm font-extrabold truncate">Biriyani Packet ({{ order.quantity }}x)</p>
+                        <div class="flex items-center gap-2">
+                            <span class="text-sm font-bold">₹{{ "{:,.0f}".format(order.total_amount) }}</span>
+                            <span class="px-2.5 py-0.5 rounded-full bg-white text-[#2f8f3e] text-[11px] font-bold">
+                                {{ order.payment_status }}
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-white/90 truncate">{{ order.customer_name }} &middot; {{ order.place }}</p>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </main>
+    </div>
+</body>
+</html>

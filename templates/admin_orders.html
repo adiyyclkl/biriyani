@@ -163,7 +163,10 @@
                             <input type="checkbox" name="order_ids[]" value="{{ o.id }}" onchange="updateAdminBulkBar()"
                                 class="admin-order-cb w-4 h-4 accent-emerald-700 rounded cursor-pointer">
                         </td>
-                        <td class="px-4 py-3.5 font-semibold text-slate-400">#{{ o.id }}</td>
+                        <td class="px-4 py-3.5 font-semibold text-slate-400">
+                            <span class="block text-slate-900 font-bold text-[11px]">{{ o.order_code or ('BIR-' ~ (1000 + o.id)) }}</span>
+                            <span class="text-[10px]">#{{ o.id }}</span>
+                        </td>
                         <td class="px-4 py-3.5">
                             <p class="font-bold text-slate-900">{{ o.customer_name }}</p>
                             <p class="text-[11px] text-slate-500">{{ o.phone }}</p>

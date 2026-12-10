@@ -65,6 +65,15 @@ def get_ingredient_image(name: str) -> str:
         return "/static/images/ingredients/oil_ghee.jpg"
     return "/static/images/ingredients/spices.svg"
 
+
+def generate_unique_order_code(conn) -> str:
+    """Generate a unique 4-digit customer tracking code like BIR-4913."""
+    for _ in range(25):
+        code = f"BIR-{secrets.randbelow(9000) + 1000}"
+        if not conn.execute("SELECT id FROM orders WHERE order_code = ?", (code,)).fetchone():
+            return code
+    return f"BIR-{secrets.randbelow(90000) + 10000}"
+
 MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.gmail.com")
 MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
 MAIL_USERNAME = os.getenv("MAIL_USERNAME", "").strip()
@@ -335,6 +344,35 @@ def public_donations():
     )
 
 
+@app.route("/track")
+def track_order():
+    code_raw = (request.args.get("code") or "").strip().upper()
+    conn = get_db()
+    settings = get_settings(conn)
+    order = None
+
+    if code_raw:
+        normalized = code_raw if code_raw.startswith("BIR-") else (f"BIR-{code_raw}" if code_raw.isdigit() else code_raw)
+        order = conn.execute(
+            """
+            SELECT o.*, COALESCE(u.name, 'Direct / Admin') AS volunteer_name
+            FROM orders o
+            LEFT JOIN users u ON o.volunteer_id = u.id
+            WHERE UPPER(o.order_code) = ? OR UPPER(o.order_code) = ?
+            LIMIT 1
+            """,
+            (code_raw, normalized),
+        ).fetchone()
+    conn.close()
+
+    return render_template(
+        "track_order.html",
+        settings=settings,
+        code=code_raw,
+        order=order,
+    )
+
+
 # ---------------------------------------------------------------------------
 # 2. User / Volunteer Authentication (Gmail + 6-digit OTP)
 # ---------------------------------------------------------------------------
@@ -516,12 +554,14 @@ def user_dashboard():
     params = [user_id]
 
     if q:
-        query += " AND (customer_name LIKE ? OR phone LIKE ? OR place LIKE ?)"
+        query += " AND (customer_name LIKE ? OR phone LIKE ? OR place LIKE ? OR order_code LIKE ?)"
         like_q = f"%{q}%"
-        params.extend([like_q, like_q, like_q])
+        params.extend([like_q, like_q, like_q, like_q])
     if payment_filter in ("Paid", "Pending"):
         query += " AND payment_status = ?"
         params.append(payment_filter)
+    elif payment_filter == "Delivered":
+        query += " AND delivery_status = 'Delivered'"
 
     query += " ORDER BY id DESC"
     orders = conn.execute(query, params).fetchall()
@@ -579,13 +619,15 @@ def user_add_order():
     conn = get_db()
     settings = get_settings(conn)
     total_amount = quantity * float(settings["packet_price"])
+    order_code = generate_unique_order_code(conn)
 
     conn.execute(
         """
-        INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
+            order_code,
             session["user_id"],
             customer_name,
             phone,
@@ -600,7 +642,7 @@ def user_add_order():
     conn.commit()
     conn.close()
 
-    flash(f"Order for {customer_name} ({quantity} packets) added successfully!", "success")
+    flash(f"Order for {customer_name} ({quantity} pkts) added! Tracking Code: {order_code}", "success")
     return redirect(url_for("user_dashboard"))
 
 
@@ -730,12 +772,14 @@ def user_bulk_add_orders():
         if p_method not in ("Cash", "UPI"):
             p_method = "Cash"
 
+        order_code = generate_unique_order_code(conn)
         conn.execute(
             """
-            INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                order_code,
                 session["user_id"],
                 c_name,
                 c_phone,
@@ -1022,9 +1066,9 @@ def _build_orders_query(args):
     """
     params = []
     if q:
-        query += " AND (o.customer_name LIKE ? OR o.phone LIKE ? OR o.place LIKE ? OR u.name LIKE ?)"
+        query += " AND (o.customer_name LIKE ? OR o.phone LIKE ? OR o.place LIKE ? OR u.name LIKE ? OR o.order_code LIKE ?)"
         like_q = f"%{q}%"
-        params.extend([like_q, like_q, like_q, like_q])
+        params.extend([like_q, like_q, like_q, like_q, like_q])
     if volunteer_id:
         if volunteer_id == "admin":
             query += " AND o.volunteer_id IS NULL"
@@ -1121,13 +1165,15 @@ def admin_add_order():
     conn = get_db()
     settings = get_settings(conn)
     total_amount = quantity * float(settings["packet_price"])
+    order_code = generate_unique_order_code(conn)
 
     conn.execute(
         """
-        INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
+            order_code,
             volunteer_id,
             customer_name,
             phone,
@@ -1142,7 +1188,7 @@ def admin_add_order():
     )
     conn.commit()
     conn.close()
-    flash(f"Order for {customer_name} added.", "success")
+    flash(f"Order for {customer_name} added! Code: {order_code}", "success")
     return redirect(url_for("admin_orders"))
 
 
@@ -1272,12 +1318,13 @@ def admin_bulk_add_orders():
         if p_method not in ("Cash", "UPI"):
             p_method = "Cash"
 
+        order_code = generate_unique_order_code(conn)
         conn.execute(
             """
-            INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (vol_id, c_name, c_phone, qty, qty * packet_price, c_place, p_status, p_method, c_notes),
+            (order_code, vol_id, c_name, c_phone, qty, qty * packet_price, c_place, p_status, p_method, c_notes),
         )
         added_count += 1
         total_packets += qty
@@ -1490,12 +1537,13 @@ def admin_orders_import_excel():
         d_status = r.get("delivery status") or "Pending"
         d_status = d_status.title() if d_status.title() in ("Delivered", "Pending") else "Pending"
         notes = r.get("notes") or ""
+        order_code = generate_unique_order_code(conn)
         conn.execute(
             """
-            INSERT INTO orders (volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (None, name, phone, qty, qty * packet_price, place, p_status, p_method, d_status, notes),
+            (order_code, None, name, phone, qty, qty * packet_price, place, p_status, p_method, d_status, notes),
         )
         added += 1
     conn.commit()

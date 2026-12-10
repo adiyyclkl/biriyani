@@ -164,6 +164,7 @@ def _init_postgres():
         """
         CREATE TABLE IF NOT EXISTS orders (
             id SERIAL PRIMARY KEY,
+            order_code TEXT UNIQUE,
             volunteer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
             customer_name TEXT NOT NULL,
             phone TEXT NOT NULL,
@@ -230,6 +231,8 @@ def _init_postgres():
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Unpaid'")
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'Cash'")
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS donor_section TEXT NOT NULL DEFAULT 'Public'")
+    conn.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_code TEXT")
+    conn.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
 
     preset_row = conn.execute("SELECT COUNT(*) AS cnt FROM donation_items").fetchone()
     if preset_row["cnt"] == 0:
@@ -382,6 +385,12 @@ def _init_sqlite():
         cur.execute("ALTER TABLE donations ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'Cash'")
     if "donor_section" not in don_cols:
         cur.execute("ALTER TABLE donations ADD COLUMN donor_section TEXT NOT NULL DEFAULT 'Public'")
+
+    ord_cols = [r["name"] for r in cur.execute("PRAGMA table_info(orders)").fetchall()]
+    if "order_code" not in ord_cols:
+        cur.execute("ALTER TABLE orders ADD COLUMN order_code TEXT")
+    cur.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
+    cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_order_code ON orders(order_code) WHERE order_code IS NOT NULL")
 
     preset_count = cur.execute("SELECT COUNT(*) FROM donation_items").fetchone()[0]
     if preset_count == 0:
