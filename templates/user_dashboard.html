@@ -227,9 +227,9 @@
         </button>
     </div>
 
-    <!-- Popup Modal: Add Single Order -->
-    <div id="addUserOrderModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+    <!-- Popup Modal: Add Single Order (Mobile Bottom-Sheet UI) -->
+    <div id="addUserOrderModal" data-modal class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-sm p-0 sm:p-4">
+        <div class="bg-white rounded-t-[30px] sm:rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
             <div class="flex items-center justify-between">
                 <div>
                     <h3 class="text-lg font-bold text-slate-900">Take New Biriyani Order</h3>
@@ -362,9 +362,9 @@
         </div>
     </div>
 
-    <!-- Edit Order Modal -->
-    <div id="editUserOrderModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+    <!-- Edit Order Modal (Mobile Bottom-Sheet UI) -->
+    <div id="editUserOrderModal" data-modal class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-sm p-0 sm:p-4">
+        <div class="bg-white rounded-t-[30px] sm:rounded-3xl max-w-md w-full p-6 shadow-xl space-y-4 max-h-[92vh] overflow-y-auto">
             <div class="flex items-center justify-between">
                 <h3 class="text-lg font-bold text-slate-900">Edit Order</h3>
                 <button type="button" onclick="closeModal('editUserOrderModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
@@ -416,9 +416,9 @@
         </div>
     </div>
 
-    <!-- UPI QR Payment Modal -->
-    <div id="upiQrModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-        <div class="bg-white rounded-3xl max-w-xs w-full p-6 shadow-2xl text-center space-y-4">
+    <!-- UPI QR Payment Modal (Mobile Bottom-Sheet UI) -->
+    <div id="upiQrModal" data-modal class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-sm p-0 sm:p-4">
+        <div class="bg-white rounded-t-[30px] sm:rounded-3xl max-w-xs w-full p-6 shadow-2xl text-center space-y-4">
             <div class="flex items-center justify-between">
                 <h3 class="text-base font-bold text-slate-900">Scan &amp; Pay via UPI</h3>
                 <button type="button" onclick="closeModal('upiQrModal')" class="text-slate-400 hover:text-slate-800 text-xl">&times;</button>
@@ -436,6 +436,42 @@
             </button>
         </div>
     </div>
+
+    <!-- Reference-Matched Order Successful Bottom-Sheet Popup -->
+    {% if last_order_success %}
+    <div id="orderSuccessModal" data-modal class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/35 backdrop-blur-md p-3 sm:p-4">
+        <div class="bg-white rounded-[30px] max-w-[360px] w-full px-6 pt-8 pb-6 shadow-2xl text-center space-y-5">
+            <!-- Scalloped Lime-Green Checkmark Badge -->
+            <div class="mx-auto w-16 h-16 flex items-center justify-center relative">
+                <svg viewBox="0 0 100 100" class="w-16 h-16 text-[#bef27c]">
+                    <path fill="currentColor" d="M50 3 L61 11 L75 9 L81 21 L93 27 L91 41 L98 52 L90 63 L92 77 L80 83 L74 95 L60 93 L49 99 L38 92 L24 94 L18 82 L6 76 L8 62 L1 51 L9 40 L7 26 L19 20 L25 8 L39 10 Z"/>
+                </svg>
+                <svg class="w-7 h-7 text-[#14532d] absolute" fill="none" stroke="currentColor" stroke-width="3.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                </svg>
+            </div>
+
+            <div class="space-y-1.5">
+                <h3 class="text-xl font-extrabold text-slate-900 tracking-tight">Successful</h3>
+                <p class="text-xs text-slate-500 leading-relaxed max-w-[240px] mx-auto">
+                    Order for <strong class="text-slate-700">{{ last_order_success.customer_name }}</strong> ({{ last_order_success.quantity }} pkts) is successfully added.<br>
+                    Code: <strong class="text-emerald-700">{{ last_order_success.order_code }}</strong>
+                </p>
+            </div>
+
+            <div class="space-y-2 pt-1">
+                <button type="button" onclick="shareTrackLink('{{ last_order_success.order_code }}', this)"
+                    class="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition">
+                    Share Track Link ({{ last_order_success.order_code }})
+                </button>
+                <button type="button" onclick="closeModal('orderSuccessModal')"
+                    class="w-full py-3 rounded-xl bg-[#22252A] hover:bg-slate-900 text-white text-sm font-semibold transition shadow-sm">
+                    Done
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script>

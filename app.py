@@ -631,6 +631,8 @@ def user_dashboard():
     ).fetchone()
     conn.close()
 
+    last_order_success = session.pop("last_order_success", None)
+
     return render_template(
         "user_dashboard.html",
         user=user,
@@ -639,6 +641,7 @@ def user_dashboard():
         my_stats=my_stats,
         q=q,
         payment_filter=payment_filter,
+        last_order_success=last_order_success,
     )
 
 
@@ -693,6 +696,11 @@ def user_add_order():
     conn.commit()
     conn.close()
 
+    session["last_order_success"] = {
+        "customer_name": customer_name,
+        "quantity": quantity,
+        "order_code": order_code,
+    }
     flash(f"Order for {customer_name} ({quantity} pkts) added! Tracking Code: {order_code}", "success")
     return redirect(url_for("user_dashboard"))
 
