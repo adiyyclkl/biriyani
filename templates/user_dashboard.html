@@ -162,6 +162,11 @@
                     </div>
 
                     <div class="flex items-center gap-1.5">
+                        <button type="button"
+                           onclick='sendWhatsAppOrder({{ o.phone|tojson }}, {{ o.customer_name|tojson }}, {{ (o.order_code or ("BIR-" ~ (1000 + o.id)))|tojson }}, {{ o.quantity }}, {{ o.total_amount }})'
+                           class="px-2.5 py-1 rounded-lg bg-[#25D366]/15 text-[#128C7E] hover:bg-[#25D366]/25 text-[11px] font-bold">
+                            WhatsApp
+                        </button>
                         <button type="button" onclick="shareTrackLink('{{ o.order_code or ('BIR-' ~ (1000 + o.id)) }}', this)"
                            class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-semibold">
                             Share Link
@@ -460,6 +465,11 @@
             </div>
 
             <div class="space-y-2 pt-1">
+                <button type="button"
+                    onclick='sendWhatsAppOrder({{ last_order_success.phone|tojson }}, {{ last_order_success.customer_name|tojson }}, {{ last_order_success.order_code|tojson }}, {{ last_order_success.quantity }}, {{ last_order_success.total_amount }})'
+                    class="w-full py-2.5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-bold transition shadow-xs">
+                    Send Code on WhatsApp
+                </button>
                 <button type="button" onclick="shareTrackLink('{{ last_order_success.order_code }}', this)"
                     class="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition">
                     Share Track Link ({{ last_order_success.order_code }})
@@ -520,6 +530,22 @@
     function submitUserBulkPayment(action) {
         document.getElementById('user_bulk_action').value = action;
         document.getElementById('userBulkPaymentForm').submit();
+    }
+
+    function sendWhatsAppOrder(phone, customerName, orderCode, quantity, totalAmount) {
+        let digits = String(phone || '').replace(/\D/g, '');
+        if (digits.length === 10) digits = '91' + digits;
+        else if (digits.length === 11 && digits.startsWith('0')) digits = '91' + digits.slice(1);
+        const trackUrl = window.location.origin + '/track?code=' + encodeURIComponent(orderCode);
+        const msg =
+            `Hello ${customerName},\n` +
+            `Your Biriyani order is confirmed!\n\n` +
+            `Order Code: ${orderCode}\n` +
+            `Order Quantity: ${quantity} packet(s)\n` +
+            `Total Amount: ₹${parseFloat(totalAmount).toLocaleString('en-IN')}\n\n` +
+            `Track your order here:\n${trackUrl}`;
+        const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+        window.open(waUrl, '_blank', 'noopener');
     }
 
     function shareTrackLink(code, btn) {

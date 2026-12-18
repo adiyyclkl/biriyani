@@ -698,7 +698,9 @@ def user_add_order():
 
     session["last_order_success"] = {
         "customer_name": customer_name,
+        "phone": phone,
         "quantity": quantity,
+        "total_amount": total_amount,
         "order_code": order_code,
     }
     flash(f"Order for {customer_name} ({quantity} pkts) added! Tracking Code: {order_code}", "success")
