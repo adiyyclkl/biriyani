@@ -13,41 +13,6 @@
         .vol-hero-gradient {
             background: linear-gradient(135deg, #7c3aed 0%, #6366f1 55%, #3b82f6 100%);
         }
-        @keyframes flipkartPop {
-            0% { opacity: 0; transform: scale(0.75) translateY(18px); }
-            65% { opacity: 1; transform: scale(1.03) translateY(-2px); }
-            100% { opacity: 1; transform: scale(1) translateY(0); }
-        }
-        @keyframes checkRipple {
-            0% { transform: scale(0.7); opacity: 0.75; }
-            100% { transform: scale(1.75); opacity: 0; }
-        }
-        @keyframes checkDraw {
-            0% { stroke-dashoffset: 36; }
-            100% { stroke-dashoffset: 0; }
-        }
-        @keyframes confettiBurst {
-            0% { opacity: 1; transform: translate(0, 0) scale(0.4) rotate(0deg); }
-            100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(1) rotate(var(--rot)); }
-        }
-        .animate-flipkart-pop {
-            animation: flipkartPop 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
-        .animate-ripple {
-            animation: checkRipple 1.3s ease-out infinite;
-        }
-        .animate-check-draw {
-            stroke-dasharray: 36;
-            stroke-dashoffset: 36;
-            animation: checkDraw 0.45s 0.2s ease-out forwards;
-        }
-        .confetti-dot {
-            position: absolute;
-            width: 8px;
-            height: 8px;
-            border-radius: 9999px;
-            animation: confettiBurst 0.9s 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
     </style>
 </head>
 <body class="vol-canvas text-slate-900 min-h-screen pb-28">
@@ -548,66 +513,6 @@
             </button>
         </div>
     </div>
-
-    <!-- Flipkart-Style Animated Order Successful Modal (Desktop & Mobile) -->
-    {% if last_order_success %}
-    <div id="orderSuccessModal" data-modal class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#eef1f5]/90 backdrop-blur-md p-3 sm:p-6">
-        <div class="animate-flipkart-pop bg-white rounded-[30px] sm:rounded-3xl max-w-[440px] w-full px-6 sm:px-8 pt-9 pb-7 shadow-2xl border border-slate-200/80 text-center space-y-5 relative overflow-hidden">
-            <!-- Event Name Banner -->
-            <p class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-emerald-700">
-                {{ settings.event_name }}
-            </p>
-
-            <!-- Animated Checkmark + Ripple + Confetti -->
-            <div class="mx-auto w-24 h-24 flex items-center justify-center relative">
-                <span class="animate-ripple absolute inset-2 rounded-full bg-emerald-400/35"></span>
-                <span class="animate-ripple absolute inset-0 rounded-full bg-emerald-300/25" style="animation-delay: 0.4s;"></span>
-
-                <!-- Confetti Dots -->
-                <span class="confetti-dot bg-emerald-500" style="--tx:-52px; --ty:-38px; --rot:90deg;"></span>
-                <span class="confetti-dot bg-amber-400" style="--tx:54px; --ty:-40px; --rot:140deg;"></span>
-                <span class="confetti-dot bg-indigo-500" style="--tx:-60px; --ty:18px; --rot:60deg;"></span>
-                <span class="confetti-dot bg-rose-400" style="--tx:58px; --ty:20px; --rot:180deg;"></span>
-                <span class="confetti-dot bg-sky-400" style="--tx:-24px; --ty:-56px; --rot:110deg;"></span>
-                <span class="confetti-dot bg-emerald-400" style="--tx:26px; --ty:-54px; --rot:45deg;"></span>
-
-                <div class="relative w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200/80 shadow-sm flex items-center justify-center">
-                    <div class="w-11 h-11 rounded-full bg-[#16a34a] flex items-center justify-center shadow-md">
-                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="3.2" viewBox="0 0 24 24">
-                            <path class="animate-check-draw" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
-                        </svg>
-                    </div>
-                </div>
-            </div>
-
-            <div class="space-y-2">
-                <h3 class="text-2xl font-extrabold text-slate-900 tracking-tight">Order Successful</h3>
-                <p class="text-lg sm:text-xl font-extrabold text-slate-800">
-                    {{ last_order_success.customer_name }}
-                </p>
-                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50 border border-emerald-200">
-                    <span class="text-xs font-semibold text-emerald-700">Order No:</span>
-                    <span class="text-base sm:text-lg font-extrabold tracking-wide text-emerald-800">{{ last_order_success.order_code }}</span>
-                </div>
-                <p class="text-xs text-slate-500 pt-1">
-                    {{ last_order_success.quantity }} packet(s) &middot; ₹{{ "{:,.0f}".format(last_order_success.total_amount) }} added successfully.
-                </p>
-            </div>
-
-            <div class="space-y-2.5 pt-2">
-                <button type="button"
-                    onclick='closeModal("orderSuccessModal"); openWhatsAppConfirmModal({{ last_order_success.phone|tojson }}, {{ last_order_success.customer_name|tojson }}, {{ last_order_success.order_code|tojson }}, {{ last_order_success.quantity }}, {{ last_order_success.total_amount }})'
-                    class="w-full py-3 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs sm:text-sm font-bold transition shadow-xs">
-                    Send Code on WhatsApp
-                </button>
-                <button type="button" onclick="closeModal('orderSuccessModal')"
-                    class="w-full py-3 rounded-full bg-[#1fa87a] hover:bg-[#199168] text-white text-sm font-bold transition shadow-sm">
-                    Got it
-                </button>
-            </div>
-        </div>
-    </div>
-    {% endif %}
 
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script>

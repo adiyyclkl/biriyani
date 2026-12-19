@@ -67,12 +67,26 @@ def get_ingredient_image(name: str) -> str:
 
 
 def generate_unique_order_code(conn) -> str:
-    """Generate a unique 4-digit customer tracking code like BIR-4913."""
-    for _ in range(25):
-        code = f"BIR-{secrets.randbelow(9000) + 1000}"
-        if not conn.execute("SELECT id FROM orders WHERE order_code = ?", (code,)).fetchone():
-            return code
-    return f"BIR-{secrets.randbelow(90000) + 10000}"
+    """Generate a sequential customer tracking code starting from BIR-1."""
+    rows = conn.execute("SELECT order_code FROM orders WHERE order_code IS NOT NULL").fetchall()
+    max_num = 0
+    existing_codes = set()
+    for row in rows:
+        raw = (row["order_code"] or "").strip().upper()
+        if not raw:
+            continue
+        existing_codes.add(raw)
+        if raw.startswith("BIR-"):
+            suffix = raw[4:]
+            if suffix.isdigit():
+                max_num = max(max_num, int(suffix))
+        elif raw.isdigit():
+            max_num = max(max_num, int(raw))
+
+    next_num = max_num + 1
+    while f"BIR-{next_num}" in existing_codes:
+        next_num += 1
+    return f"BIR-{next_num}"
 
 
 def build_upi_uri(upi_id: str, upi_name: str, amount: float = 0, note: str = "") -> str:
@@ -631,7 +645,7 @@ def user_dashboard():
     ).fetchone()
     conn.close()
 
-    last_order_success = session.pop("last_order_success", None)
+    session.pop("last_order_success", None)
 
     return render_template(
         "user_dashboard.html",
@@ -641,6 +655,21 @@ def user_dashboard():
         my_stats=my_stats,
         q=q,
         payment_filter=payment_filter,
+    )
+
+
+@app.route("/user/order-success")
+@volunteer_required
+def user_order_success():
+    last_order_success = session.get("last_order_success")
+    if not last_order_success:
+        return redirect(url_for("user_dashboard"))
+    conn = get_db()
+    settings = get_settings(conn)
+    conn.close()
+    return render_template(
+        "user_order_success.html",
+        settings=settings,
         last_order_success=last_order_success,
     )
 
@@ -704,7 +733,7 @@ def user_add_order():
         "order_code": order_code,
     }
     flash(f"Order for {customer_name} ({quantity} pkts) added! Tracking Code: {order_code}", "success")
-    return redirect(url_for("user_dashboard"))
+    return redirect(url_for("user_order_success"))
 
 
 
