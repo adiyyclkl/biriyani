@@ -14,30 +14,37 @@
         }
         @keyframes circleBounce {
             0% { transform: scale(1); }
-            45% { transform: scale(1.14); }
+            45% { transform: scale(1.16); }
             75% { transform: scale(0.95); }
             100% { transform: scale(1); }
+        }
+        @keyframes liveRing {
+            0% { transform: scale(0.95); opacity: 0.65; }
+            70% { transform: scale(1.65); opacity: 0; }
+            100% { transform: scale(1.65); opacity: 0; }
+        }
+        @keyframes liveBreathe {
+            0%, 100% { box-shadow: 0 0 28px rgba(0, 102, 255, 0.42); transform: scale(1); }
+            50% { box-shadow: 0 0 44px rgba(0, 102, 255, 0.72); transform: scale(1.04); }
         }
         @keyframes checkDraw {
             0% { stroke-dashoffset: 36; }
             100% { stroke-dashoffset: 0; }
         }
-        @keyframes fadeSlideUp {
-            0% { opacity: 0; transform: translateY(16px); }
-            100% { opacity: 1; transform: translateY(0); }
-        }
         .animate-arc-spin { animation: arcSpin 0.85s linear infinite; }
         .animate-circle-bounce { animation: circleBounce 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .animate-live-ring { animation: liveRing 1.8s ease-out infinite; }
+        .animate-live-breathe { animation: liveBreathe 2s ease-in-out infinite; }
         .animate-check-draw {
             stroke-dasharray: 36;
             stroke-dashoffset: 36;
             animation: checkDraw 0.4s 0.08s ease-out forwards;
         }
-        .animate-fade-slide-up {
-            animation: fadeSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
         .blue-glow {
-            box-shadow: 0 0 34px rgba(0, 102, 255, 0.42);
+            box-shadow: 0 0 34px rgba(0, 102, 255, 0.45);
+        }
+        .smooth-reveal {
+            transition: max-height 0.75s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease 0.12s, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
         }
     </style>
 </head>
@@ -45,58 +52,67 @@
 
     {% set display_no = last_order_success.order_code.replace('BIR-', '') %}
 
-    <main class="max-w-md w-full text-center space-y-6 py-8">
-        <!-- Event Name Banner (reveals with details) -->
-	<p id="eventBanner" class="opacity-0 text-lg sm:text-2xl font-extrabold uppercase tracking-widest text-emerald-700">
-    		{{ settings.event_name }}
-	</p>
+    <main class="max-w-md w-full text-center py-6 flex flex-col items-center">
+        <!-- Event Name Banner (smoothly expands above blue circle) -->
+        <div id="eventBannerWrap" class="smooth-reveal max-h-0 opacity-0 -translate-y-2 overflow-hidden w-full">
+            <p class="pb-5 text-xs sm:text-sm font-extrabold uppercase tracking-widest text-emerald-700">
+                {{ settings.event_name }}
+            </p>
+        </div>
 
-        <!-- Seamless Blue Loader -> Blue Checkmark Circle (matching reference video) -->
-        <div class="mx-auto w-32 h-32 flex items-center justify-center relative">
+        <!-- Seamless Blue Loader -> Rising Blue Checkmark Circle with Live Pulse -->
+        <div class="mx-auto w-32 h-32 flex items-center justify-center relative shrink-0">
             <!-- Rotating Curved Blue Arc + Dot -->
             <svg id="spinnerArc" class="animate-arc-spin absolute inset-0 w-32 h-32 transition-all duration-300" viewBox="0 0 120 120" fill="none">
                 <path d="M 35 16 A 50 50 0 0 1 85 16" stroke="#60a5fa" stroke-width="8" stroke-linecap="round"/>
                 <circle cx="85" cy="16" r="4.5" fill="#0066ff"/>
             </svg>
 
-            <!-- Glowing Blue Center Circle (persists from loader into checkmark!) -->
-            <div id="blueCircle" class="blue-glow w-20 h-20 rounded-full bg-[#0066ff] flex items-center justify-center relative">
+            <!-- Continuous Live Pulse Rings (shown when checkmark appears) -->
+            <span id="liveRing1" class="hidden animate-live-ring absolute w-20 h-20 rounded-full bg-[#0066ff]/35"></span>
+            <span id="liveRing2" class="hidden animate-live-ring absolute w-20 h-20 rounded-full bg-[#0066ff]/20" style="animation-delay: 0.7s;"></span>
+
+            <!-- Glowing Blue Center Circle (persists & smoothly rises!) -->
+            <div id="blueCircle" class="blue-glow w-20 h-20 rounded-full bg-[#0066ff] flex items-center justify-center relative z-10">
                 <svg id="checkIcon" class="hidden w-10 h-10 text-white" fill="none" stroke="currentColor" stroke-width="3.6" viewBox="0 0 24 24">
                     <path id="checkPath" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
                 </svg>
             </div>
         </div>
 
-        <!-- Status & Order Details (fades in smoothly after checkmark appears) -->
-        <p id="loadingLabel" class="text-sm font-semibold text-slate-500 tracking-wide transition-opacity duration-200">
+        <!-- Loading Label -->
+        <p id="loadingLabel" class="mt-4 text-sm font-semibold text-slate-500 tracking-wide transition-opacity duration-200">
             Confirming your order...
         </p>
 
-        <div id="successDetails" class="hidden space-y-6">
-            <div class="space-y-3">
-                <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Order Successful</h1>
-                <p class="text-xl sm:text-2xl font-extrabold text-slate-800">
-                    {{ last_order_success.customer_name }}
-                </p>
-                <div class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-emerald-50 border border-emerald-200">
-                    <span class="text-sm font-semibold text-emerald-700">Order No :</span>
-                    <span class="text-lg sm:text-xl font-extrabold tracking-wide text-emerald-800"># {{ display_no }}</span>
+        <!-- Order Details (smoothly expands from max-h-0 so blue circle glides upward!) -->
+        <div id="successDetails" class="smooth-reveal max-h-0 opacity-0 translate-y-4 overflow-hidden w-full">
+            <div class="pt-5 space-y-6">
+                <div class="space-y-3">
+                    <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Order Successful</h1>
+                    <p class="text-xl sm:text-2xl font-extrabold text-slate-800">
+                        {{ last_order_success.customer_name }}
+                    </p>
+                    <div class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-emerald-50 border border-emerald-200">
+                        <span class="text-sm font-semibold text-emerald-700">Order No :</span>
+                        <span class="text-lg sm:text-xl font-extrabold tracking-wide text-emerald-800"># {{ display_no }}</span>
+                    </div>
+                    <p class="text-sm text-slate-500 pt-1">
+                        {{ last_order_success.quantity }} packet(s) &middot; ₹{{ "{:,.0f}".format(last_order_success.total_amount) }} added successfully.
+                    </p>
                 </div>
-                <p class="text-sm text-slate-500 pt-1">
-                    {{ last_order_success.quantity }} packet(s) &middot; ₹{{ "{:,.0f}".format(last_order_success.total_amount) }} added successfully.
-                </p>
-            </div>
 
-            <div class="space-y-3 pt-2 max-w-sm mx-auto w-full">
-                <button type="button"
-                    onclick='openWhatsAppConfirmModal({{ last_order_success.phone|tojson }}, {{ last_order_success.customer_name|tojson }}, {{ last_order_success.order_code|tojson }}, {{ last_order_success.quantity }}, {{ last_order_success.total_amount }})'
-                    class="w-full py-3.5 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white text-sm font-bold transition shadow-xs">
-                    Send Code on WhatsApp
-                </button>
-                <a href="{{ url_for('user_dashboard') }}"
-                    class="block w-full py-3.5 rounded-full bg-[#1fa87a] hover:bg-[#199168] text-white text-sm font-bold transition shadow-sm text-center">
-                    Got it
-                </a>
+                <div class="space-y-3 pt-2 max-w-sm mx-auto w-full">
+                    <button type="button"
+                        onclick='openWhatsAppConfirmModal({{ last_order_success.phone|tojson }}, {{ last_order_success.customer_name|tojson }}, {{ last_order_success.order_code|tojson }}, {{ last_order_success.quantity }}, {{ last_order_success.total_amount }})'
+                        class="w-full py-3.5 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white text-sm font-bold transition shadow-xs">
+                        Send Code on WhatsApp
+                    </button>
+                    <a href="{{ url_for('user_dashboard') }}"
+                        class="block w-full py-3.5 rounded-full bg-[#1fa87a] hover:bg-[#199168] text-white text-sm font-bold transition shadow-sm text-center">
+                        Got it
+                    </a>
+                </div>
             </div>
         </div>
     </main>
@@ -144,13 +160,43 @@
 
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script>
+    function playSuccessChime() {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => {});
+            }
+            const now = ctx.currentTime;
+            const notes = [587.33, 880.0, 1174.66]; // D5 -> A5 -> D6 crisp chime
+            notes.forEach((freq, idx) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now + idx * 0.085);
+                gain.gain.setValueAtTime(0.0001, now + idx * 0.085);
+                gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.085 + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.085 + 0.42);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now + idx * 0.085);
+                osc.stop(now + idx * 0.085 + 0.45);
+            });
+        } catch (e) {
+            // Ignore audio errors if blocked by browser policy
+        }
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
         const arc = document.getElementById('spinnerArc');
         const circle = document.getElementById('blueCircle');
+        const liveRing1 = document.getElementById('liveRing1');
+        const liveRing2 = document.getElementById('liveRing2');
         const checkIcon = document.getElementById('checkIcon');
         const checkPath = document.getElementById('checkPath');
         const loadingLabel = document.getElementById('loadingLabel');
-        const eventBanner = document.getElementById('eventBanner');
+        const eventBannerWrap = document.getElementById('eventBannerWrap');
         const successDetails = document.getElementById('successDetails');
 
         setTimeout(() => {
@@ -161,16 +207,25 @@
                 arc.classList.add('hidden');
                 loadingLabel.classList.add('hidden');
 
+                // Checkmark pop + live pulse rings + chime sound
                 circle.classList.add('animate-circle-bounce');
+                setTimeout(() => {
+                    circle.classList.remove('animate-circle-bounce');
+                    circle.classList.add('animate-live-breathe');
+                }, 500);
+                liveRing1.classList.remove('hidden');
+                liveRing2.classList.remove('hidden');
                 checkIcon.classList.remove('hidden');
                 checkPath.classList.add('animate-check-draw');
+                playSuccessChime();
 
-                eventBanner.classList.remove('opacity-0');
-                eventBanner.classList.add('animate-fade-slide-up');
-                successDetails.classList.remove('hidden');
-                successDetails.classList.add('animate-fade-slide-up');
+                // Smoothly expand details so the blue circle glides upward!
+                eventBannerWrap.classList.remove('max-h-0', 'opacity-0', '-translate-y-2');
+                eventBannerWrap.classList.add('max-h-24', 'opacity-100', 'translate-y-0');
+                successDetails.classList.remove('max-h-0', 'opacity-0', 'translate-y-4');
+                successDetails.classList.add('max-h-[520px]', 'opacity-100', 'translate-y-0');
             }, 220);
-        }, 950);
+        }, 900);
     });
 
     function openWhatsAppConfirmModal(phone, customerName, orderCode, quantity, totalAmount) {
