@@ -55,9 +55,9 @@
     <main class="max-w-md w-full text-center py-6 flex flex-col items-center">
         <!-- Event Name Banner (smoothly expands above blue circle) -->
         <div id="eventBannerWrap" class="smooth-reveal max-h-0 opacity-0 -translate-y-2 overflow-hidden w-full">
-            <p class="pb-5 text-xs sm:text-sm font-extrabold uppercase tracking-widest text-emerald-700">
-                {{ settings.event_name }}
-            </p>
+		<p id="eventBanner" class="opacity-0 text-lg sm:text-2xl font-extrabold uppercase tracking-widest text-emerald-700">
+    			{{ settings.event_name }}
+		</p>
         </div>
 
         <!-- Seamless Blue Loader -> Rising Blue Checkmark Circle with Live Pulse -->
