@@ -380,7 +380,8 @@ def track_order():
     order = None
 
     if code_raw:
-        normalized = code_raw if code_raw.startswith("BIR-") else (f"BIR-{code_raw}" if code_raw.isdigit() else code_raw)
+        cleaned_code = code_raw.lstrip("#").strip()
+        normalized = cleaned_code if cleaned_code.startswith("BIR-") else (f"BIR-{cleaned_code}" if cleaned_code.isdigit() else cleaned_code)
         order = conn.execute(
             """
             SELECT o.*, COALESCE(u.name, 'Direct / Admin') AS volunteer_name
