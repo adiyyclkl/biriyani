@@ -12,44 +12,32 @@
             0% { transform: rotate(0deg); }
             100% { transform: rotate(360deg); }
         }
-        @keyframes pulseGlow {
-            0%, 100% { transform: scale(1); box-shadow: 0 0 28px rgba(0, 102, 255, 0.42); }
-            50% { transform: scale(1.06); box-shadow: 0 0 42px rgba(0, 102, 255, 0.62); }
-        }
-        @keyframes flipkartPop {
-            0% { opacity: 0; transform: scale(0.82) translateY(20px); }
-            62% { opacity: 1; transform: scale(1.03) translateY(-3px); }
-            100% { opacity: 1; transform: scale(1) translateY(0); }
-        }
-        @keyframes checkRipple {
-            0% { transform: scale(0.75); opacity: 0.7; }
-            100% { transform: scale(1.8); opacity: 0; }
+        @keyframes circleBounce {
+            0% { transform: scale(1); }
+            45% { transform: scale(1.14); }
+            75% { transform: scale(0.95); }
+            100% { transform: scale(1); }
         }
         @keyframes checkDraw {
             0% { stroke-dashoffset: 36; }
             100% { stroke-dashoffset: 0; }
         }
-        @keyframes confettiBurst {
-            0% { opacity: 1; transform: translate(0, 0) scale(0.4) rotate(0deg); }
-            80% { opacity: 1; }
-            100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(1.1) rotate(var(--rot)); }
+        @keyframes fadeSlideUp {
+            0% { opacity: 0; transform: translateY(16px); }
+            100% { opacity: 1; transform: translateY(0); }
         }
-        .animate-arc-spin { animation: arcSpin 0.9s linear infinite; }
-        .animate-pulse-glow { animation: pulseGlow 1.4s ease-in-out infinite; }
-        .animate-flipkart-pop { animation: flipkartPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-        .animate-ripple { animation: checkRipple 1.6s ease-out infinite; }
+        .animate-arc-spin { animation: arcSpin 0.85s linear infinite; }
+        .animate-circle-bounce { animation: circleBounce 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .animate-check-draw {
             stroke-dasharray: 36;
             stroke-dashoffset: 36;
-            animation: checkDraw 0.45s 0.25s ease-out forwards;
+            animation: checkDraw 0.4s 0.08s ease-out forwards;
         }
-        .confetti-dot {
-            position: absolute;
-            width: 8px;
-            height: 8px;
-            border-radius: 9999px;
-            animation: confettiBurst 0.9s 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-            opacity: 0;
+        .animate-fade-slide-up {
+            animation: fadeSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .blue-glow {
+            box-shadow: 0 0 34px rgba(0, 102, 255, 0.42);
         }
     </style>
 </head>
@@ -57,73 +45,59 @@
 
     {% set display_no = last_order_success.order_code.replace('BIR-', '') %}
 
-    <!-- Stage 1: Flipkart-style Glowing Circle + Rotating Arc Loader -->
-    <div id="confirmLoader" class="flex flex-col items-center justify-center gap-6 transition-opacity duration-300">
-        <div class="relative w-32 h-32 flex items-center justify-center">
-            <!-- Rotating Curved Blue Arc -->
-            <svg class="animate-arc-spin absolute inset-0 w-32 h-32" viewBox="0 0 120 120" fill="none">
+    <main class="max-w-md w-full text-center space-y-6 py-8">
+        <!-- Event Name Banner (reveals with details) -->
+	<p id="eventBanner" class="opacity-0 text-lg sm:text-2xl font-extrabold uppercase tracking-widest text-emerald-700">
+    		{{ settings.event_name }}
+	</p>
+
+        <!-- Seamless Blue Loader -> Blue Checkmark Circle (matching reference video) -->
+        <div class="mx-auto w-32 h-32 flex items-center justify-center relative">
+            <!-- Rotating Curved Blue Arc + Dot -->
+            <svg id="spinnerArc" class="animate-arc-spin absolute inset-0 w-32 h-32 transition-all duration-300" viewBox="0 0 120 120" fill="none">
                 <path d="M 35 16 A 50 50 0 0 1 85 16" stroke="#60a5fa" stroke-width="8" stroke-linecap="round"/>
                 <circle cx="85" cy="16" r="4.5" fill="#0066ff"/>
             </svg>
-            <!-- Glowing Blue Center Circle -->
-            <div class="animate-pulse-glow w-20 h-20 rounded-full bg-[#0066ff]"></div>
-        </div>
-        <p class="text-sm font-semibold text-slate-500 tracking-wide">Confirming your order...</p>
-    </div>
 
-    <!-- Stage 2: Full-Page Order Successful View (Not a Popup Modal) -->
-    <main id="successContent" class="hidden max-w-md w-full text-center space-y-6 py-8">
-        <!-- Event Name Banner -->
-        <p class="text-xs sm:text-sm font-extrabold uppercase tracking-widest text-emerald-700">
-            {{ settings.event_name }}
+            <!-- Glowing Blue Center Circle (persists from loader into checkmark!) -->
+            <div id="blueCircle" class="blue-glow w-20 h-20 rounded-full bg-[#0066ff] flex items-center justify-center relative">
+                <svg id="checkIcon" class="hidden w-10 h-10 text-white" fill="none" stroke="currentColor" stroke-width="3.6" viewBox="0 0 24 24">
+                    <path id="checkPath" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                </svg>
+            </div>
+        </div>
+
+        <!-- Status & Order Details (fades in smoothly after checkmark appears) -->
+        <p id="loadingLabel" class="text-sm font-semibold text-slate-500 tracking-wide transition-opacity duration-200">
+            Confirming your order...
         </p>
 
-        <!-- Animated Checkmark + Ripple + Confetti -->
-        <div class="mx-auto w-28 h-28 flex items-center justify-center relative">
-            <span class="animate-ripple absolute inset-2 rounded-full bg-emerald-400/35"></span>
-            <span class="animate-ripple absolute inset-0 rounded-full bg-emerald-300/25" style="animation-delay: 0.4s;"></span>
-
-            <!-- Confetti Dots -->
-            <span class="confetti-dot bg-emerald-500" style="--tx:-58px; --ty:-42px; --rot:90deg;"></span>
-            <span class="confetti-dot bg-amber-400" style="--tx:60px; --ty:-44px; --rot:140deg;"></span>
-            <span class="confetti-dot bg-indigo-500" style="--tx:-64px; --ty:20px; --rot:60deg;"></span>
-            <span class="confetti-dot bg-rose-400" style="--tx:62px; --ty:22px; --rot:180deg;"></span>
-            <span class="confetti-dot bg-sky-400" style="--tx:-26px; --ty:-60px; --rot:110deg;"></span>
-            <span class="confetti-dot bg-emerald-400" style="--tx:28px; --ty:-58px; --rot:45deg;"></span>
-
-            <div class="relative w-20 h-20 rounded-3xl bg-slate-100 border border-slate-200/80 shadow-sm flex items-center justify-center">
-                <div class="w-13 h-13 w-12 h-12 rounded-full bg-[#16a34a] flex items-center justify-center shadow-md">
-                    <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="3.2" viewBox="0 0 24 24">
-                        <path class="animate-check-draw" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
-                    </svg>
+        <div id="successDetails" class="hidden space-y-6">
+            <div class="space-y-3">
+                <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Order Successful</h1>
+                <p class="text-xl sm:text-2xl font-extrabold text-slate-800">
+                    {{ last_order_success.customer_name }}
+                </p>
+                <div class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-emerald-50 border border-emerald-200">
+                    <span class="text-sm font-semibold text-emerald-700">Order No :</span>
+                    <span class="text-lg sm:text-xl font-extrabold tracking-wide text-emerald-800"># {{ display_no }}</span>
                 </div>
+                <p class="text-sm text-slate-500 pt-1">
+                    {{ last_order_success.quantity }} packet(s) &middot; ₹{{ "{:,.0f}".format(last_order_success.total_amount) }} added successfully.
+                </p>
             </div>
-        </div>
 
-        <div class="space-y-3">
-            <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Order Successful</h1>
-            <p class="text-xl sm:text-2xl font-extrabold text-slate-800">
-                {{ last_order_success.customer_name }}
-            </p>
-            <div class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-emerald-50 border border-emerald-200">
-                <span class="text-sm font-semibold text-emerald-700">Order No :</span>
-                <span class="text-lg sm:text-xl font-extrabold tracking-wide text-emerald-800"># {{ display_no }}</span>
+            <div class="space-y-3 pt-2 max-w-sm mx-auto w-full">
+                <button type="button"
+                    onclick='openWhatsAppConfirmModal({{ last_order_success.phone|tojson }}, {{ last_order_success.customer_name|tojson }}, {{ last_order_success.order_code|tojson }}, {{ last_order_success.quantity }}, {{ last_order_success.total_amount }})'
+                    class="w-full py-3.5 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white text-sm font-bold transition shadow-xs">
+                    Send Code on WhatsApp
+                </button>
+                <a href="{{ url_for('user_dashboard') }}"
+                    class="block w-full py-3.5 rounded-full bg-[#1fa87a] hover:bg-[#199168] text-white text-sm font-bold transition shadow-sm text-center">
+                    Got it
+                </a>
             </div>
-            <p class="text-sm text-slate-500 pt-1">
-                {{ last_order_success.quantity }} packet(s) &middot; ₹{{ "{:,.0f}".format(last_order_success.total_amount) }} added successfully.
-            </p>
-        </div>
-
-        <div class="space-y-3 pt-4 max-w-sm mx-auto w-full">
-            <button type="button"
-                onclick='openWhatsAppConfirmModal({{ last_order_success.phone|tojson }}, {{ last_order_success.customer_name|tojson }}, {{ last_order_success.order_code|tojson }}, {{ last_order_success.quantity }}, {{ last_order_success.total_amount }})'
-                class="w-full py-3.5 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white text-sm font-bold transition shadow-xs">
-                Send Code on WhatsApp
-            </button>
-            <a href="{{ url_for('user_dashboard') }}"
-                class="block w-full py-3.5 rounded-full bg-[#1fa87a] hover:bg-[#199168] text-white text-sm font-bold transition shadow-sm text-center">
-                Got it
-            </a>
         </div>
     </main>
 
@@ -171,16 +145,32 @@
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script>
     window.addEventListener('DOMContentLoaded', () => {
-        const loader = document.getElementById('confirmLoader');
-        const content = document.getElementById('successContent');
+        const arc = document.getElementById('spinnerArc');
+        const circle = document.getElementById('blueCircle');
+        const checkIcon = document.getElementById('checkIcon');
+        const checkPath = document.getElementById('checkPath');
+        const loadingLabel = document.getElementById('loadingLabel');
+        const eventBanner = document.getElementById('eventBanner');
+        const successDetails = document.getElementById('successDetails');
+
         setTimeout(() => {
-            loader.classList.add('opacity-0');
+            arc.classList.add('opacity-0', 'scale-75');
+            loadingLabel.classList.add('opacity-0');
+
             setTimeout(() => {
-                loader.classList.add('hidden');
-                content.classList.remove('hidden');
-                content.classList.add('animate-flipkart-pop');
+                arc.classList.add('hidden');
+                loadingLabel.classList.add('hidden');
+
+                circle.classList.add('animate-circle-bounce');
+                checkIcon.classList.remove('hidden');
+                checkPath.classList.add('animate-check-draw');
+
+                eventBanner.classList.remove('opacity-0');
+                eventBanner.classList.add('animate-fade-slide-up');
+                successDetails.classList.remove('hidden');
+                successDetails.classList.add('animate-fade-slide-up');
             }, 220);
-        }, 1050);
+        }, 950);
     });
 
     function openWhatsAppConfirmModal(phone, customerName, orderCode, quantity, totalAmount) {
