@@ -149,6 +149,7 @@ def _init_postgres():
             section TEXT NOT NULL DEFAULT 'Students',
             username TEXT UNIQUE,
             password_hash TEXT,
+            packets_given INTEGER NOT NULL DEFAULT 0,
             is_active INTEGER NOT NULL DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -231,6 +232,7 @@ def _init_postgres():
         conn.execute(stmt)
 
     conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT 'Students'")
+    conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS packets_given INTEGER NOT NULL DEFAULT 0")
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Unpaid'")
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'Cash'")
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS donor_section TEXT NOT NULL DEFAULT 'Public'")
@@ -383,6 +385,8 @@ def _init_sqlite():
         cur.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
     if "section" not in user_cols:
         cur.execute("ALTER TABLE users ADD COLUMN section TEXT NOT NULL DEFAULT 'Students'")
+    if "packets_given" not in user_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN packets_given INTEGER NOT NULL DEFAULT 0")
     cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL")
 
     di_cols = [r["name"] for r in cur.execute("PRAGMA table_info(donation_items)").fetchall()]

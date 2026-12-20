@@ -67,6 +67,7 @@
                         <th class="px-4 py-3">Batch No / Place &amp; Phone</th>
                         <th class="px-4 py-3">Orders</th>
                         <th class="px-4 py-3">Packets Collected</th>
+                        <th class="px-4 py-3">Packets Given</th>
                         <th class="px-4 py-3">Order Value</th>
                         <th class="px-4 py-3">Cash Handover</th>
                         <th class="px-4 py-3">Status</th>
@@ -109,6 +110,49 @@
                         </td>
                         <td class="px-4 py-3.5 font-semibold text-slate-700">{{ v.order_count }}</td>
                         <td class="px-4 py-3.5 font-extrabold text-emerald-700">{{ v.total_packets }} pkts</td>
+                        <td class="px-4 py-3.5">
+                            {% set total_pkts = (v.total_packets or 0)|int %}
+                            {% set given_pkts = (v.packets_given or 0)|int %}
+                            <div class="flex flex-col gap-1.5">
+                                {% if total_pkts > 0 and given_pkts >= total_pkts %}
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
+                                            {{ given_pkts }} / {{ total_pkts }} Given
+                                        </span>
+                                        <form action="{{ url_for('admin_volunteer_packets_given', user_id=v.id) }}" method="POST" class="inline">
+                                            <input type="hidden" name="action" value="undo">
+                                            <input type="hidden" name="section" value="{{ section_filter }}">
+                                            <input type="hidden" name="q" value="{{ q }}">
+                                            <button type="submit" class="text-[10px] text-slate-400 hover:text-rose-600 underline">Undo</button>
+                                        </form>
+                                    </div>
+                                {% elif total_pkts > 0 %}
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-bold text-amber-700">{{ given_pkts }} / {{ total_pkts }}</span>
+                                        <form action="{{ url_for('admin_volunteer_packets_given', user_id=v.id) }}" method="POST" class="inline">
+                                            <input type="hidden" name="action" value="mark_all">
+                                            <input type="hidden" name="section" value="{{ section_filter }}">
+                                            <input type="hidden" name="q" value="{{ q }}">
+                                            <button type="submit" class="px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-semibold">
+                                                Mark Given
+                                            </button>
+                                        </form>
+                                    </div>
+                                {% elif given_pkts > 0 %}
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold w-fit">{{ given_pkts }} Given</span>
+                                {% endif %}
+                                <form action="{{ url_for('admin_volunteer_packets_given', user_id=v.id) }}" method="POST" class="flex items-center gap-1">
+                                    <input type="hidden" name="action" value="set">
+                                    <input type="hidden" name="section" value="{{ section_filter }}">
+                                    <input type="hidden" name="q" value="{{ q }}">
+                                    <input type="number" name="packets_given" min="0" value="{{ given_pkts }}"
+                                        class="w-14 px-2 py-0.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-600">
+                                    <button type="submit" class="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10px] font-semibold text-slate-700">
+                                        Save
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
                         <td class="px-4 py-3.5 font-bold text-slate-900">₹{{ "{:,.0f}".format(v.total_amount) }}</td>
                         <td class="px-4 py-3.5">
                             {% set cash_col = v.cash_collected|float %}
@@ -159,7 +203,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="9" class="px-4 py-10 text-center text-sm text-slate-400">No volunteers registered yet.</td>
+                        <td colspan="11" class="px-4 py-10 text-center text-sm text-slate-400">No volunteers registered yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

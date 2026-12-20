@@ -2462,9 +2462,9 @@ def admin_volunteers_export_excel():
     volunteers = conn.execute(query, params).fetchall()
     conn.close()
 
-    headers = ["ID", "Name", "Username", "Section", "Batch or Place", "Phone", "Email", "Orders", "Packets", "Total Amount (INR)", "Status"]
+    headers = ["ID", "Name", "Username", "Section", "Batch or Place", "Phone", "Email", "Orders", "Packets", "Packets Given", "Total Amount (INR)", "Status"]
     rows = [
-        [v["id"], v["name"], v["username"] or "", v["section"] or "Students", v["department"] or "", v["phone"] or "", v["email"], v["order_count"], v["total_packets"], float(v["total_amount"]), "Active" if v["is_active"] else "Blocked"]
+        [v["id"], v["name"], v["username"] or "", v["section"] or "Students", v["department"] or "", v["phone"] or "", v["email"], v["order_count"], v["total_packets"], v["packets_given"] or 0, float(v["total_amount"]), "Active" if v["is_active"] else "Blocked"]
         for v in volunteers
     ]
     filename = f"volunteers_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
@@ -2650,6 +2650,39 @@ def admin_handover_volunteer_cash(user_id):
         conn.commit()
     conn.close()
     return redirect(url_for("admin_volunteers"))
+
+
+@app.route("/admin/volunteers/<int:user_id>/packets-given", methods=["POST"])
+@admin_required
+def admin_volunteer_packets_given(user_id):
+    action = (request.form.get("action") or "set").strip()
+    section_filter = (request.form.get("section") or "").strip()
+    q = (request.form.get("q") or "").strip()
+
+    conn = get_db()
+    user = conn.execute("SELECT id, name FROM users WHERE id = ?", (user_id,)).fetchone()
+    if user:
+        if action == "mark_all":
+            row = conn.execute(
+                "SELECT COALESCE(SUM(quantity), 0) AS total_packets FROM orders WHERE volunteer_id = ?",
+                (user_id,),
+            ).fetchone()
+            qty = int(row["total_packets"] or 0)
+            conn.execute("UPDATE users SET packets_given = ? WHERE id = ?", (qty, user_id))
+            flash(f"Marked {qty} packet(s) as given to {user['name']}.", "success")
+        elif action == "undo":
+            conn.execute("UPDATE users SET packets_given = 0 WHERE id = ?", (user_id,))
+            flash(f"Reset packets given for {user['name']}.", "info")
+        else:
+            try:
+                qty = max(0, int(request.form.get("packets_given", 0)))
+            except ValueError:
+                qty = 0
+            conn.execute("UPDATE users SET packets_given = ? WHERE id = ?", (qty, user_id))
+            flash(f"Updated packets given to {user['name']}: {qty} pkt(s).", "success")
+        conn.commit()
+    conn.close()
+    return redirect(url_for("admin_volunteers", section=section_filter, q=q))
 
 
 @app.route("/admin/volunteers/<int:user_id>/toggle-status", methods=["POST"])
