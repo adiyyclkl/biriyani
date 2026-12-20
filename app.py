@@ -52,18 +52,20 @@ def normalize_donation_section(val: str) -> str:
 def get_ingredient_image(name: str) -> str:
     low = (name or "").lower()
     if "ulli" in low or "onion" in low:
-        return "/static/images/ingredients/onion.svg"
+        return "/static/images/ingredients/onion.jpg"
     if "upp" in low or "salt" in low:
-        return "/static/images/ingredients/salt.svg"
+        return "/static/images/ingredients/salt.jpg"
     if "mulak" in low or "chilli" in low or "chili" in low:
-        return "/static/images/ingredients/chilli.svg"
+        return "/static/images/ingredients/chilli1.jpg"
     if "rice" in low or "ari" in low:
-        return "/static/images/ingredients/rice.svg"
+        return "/static/images/ingredients/rice.jpg"
     if "chicken" in low or "kozhi" in low:
         return "/static/images/ingredients/chicken.jpg"
-    if "oil" in low or "ghee" in low or "neyy" in low:
+    if "ghee" in low or "neyy" in low:
+        return "/static/images/ingredients/gee.jpg"
+    if "oil" in low:
         return "/static/images/ingredients/oil_ghee.jpg"
-    return "/static/images/ingredients/spices.svg"
+    return "/static/images/ingredients/this.jpg"
 
 
 def generate_unique_order_code(conn) -> str:
