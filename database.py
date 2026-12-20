@@ -106,7 +106,7 @@ def get_db():
     if db_url:
         import psycopg2
 
-        conn = psycopg2.connect(db_url)
+        conn = psycopg2.connect(db_url, connect_timeout=10)
         return PgConnection(conn)
 
     conn = sqlite3.connect(DB_PATH)
@@ -239,6 +239,28 @@ def _init_postgres():
     conn.execute("ALTER TABLE settings ADD COLUMN IF NOT EXISTS upi_id TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE settings ADD COLUMN IF NOT EXISTS upi_name TEXT NOT NULL DEFAULT 'College Biriyani Challenge'")
     conn.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_orders_volunteer_id ON orders(volunteer_id, id DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders(payment_status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_orders_delivery_status ON orders(delivery_status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_donations_status ON donations(status, created_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_donations_item_name ON donations(item_name)")
+    conn.execute("CREATE SEQUENCE IF NOT EXISTS order_code_seq START 1")
+    conn.execute(
+        """
+        SELECT setval(
+            'order_code_seq',
+            GREATEST(
+                COALESCE((SELECT last_value FROM order_code_seq), 1),
+                COALESCE((
+                    SELECT MAX(CAST(SUBSTRING(order_code FROM 5) AS INTEGER))
+                    FROM orders
+                    WHERE order_code ~ '^BIR-[0-9]+$'
+                ), 0)
+            ),
+            COALESCE((SELECT COUNT(*) > 0 FROM orders), false)
+        )
+        """
+    )
 
     preset_row = conn.execute("SELECT COUNT(*) AS cnt FROM donation_items").fetchone()
     if preset_row["cnt"] == 0:
@@ -402,6 +424,11 @@ def _init_sqlite():
         cur.execute("ALTER TABLE orders ADD COLUMN cash_handover_status TEXT NOT NULL DEFAULT 'Pending'")
     cur.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
     cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_order_code ON orders(order_code) WHERE order_code IS NOT NULL")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_orders_volunteer_id ON orders(volunteer_id, id DESC)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders(payment_status)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_orders_delivery_status ON orders(delivery_status)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_donations_status ON donations(status, created_at DESC)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_donations_item_name ON donations(item_name)")
 
     set_cols = [r["name"] for r in cur.execute("PRAGMA table_info(settings)").fetchall()]
     if "upi_id" not in set_cols:

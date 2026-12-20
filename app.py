@@ -24,7 +24,7 @@ from flask import (
     url_for,
 )
 
-from database import get_db, get_settings, init_db
+from database import get_db, get_settings, init_db, is_postgres
 from excel_utils import build_sample_excel, read_spreadsheet_rows
 from pdf_utils import build_pdf_download
 
@@ -67,24 +67,28 @@ def get_ingredient_image(name: str) -> str:
 
 
 def generate_unique_order_code(conn) -> str:
-    """Generate a sequential customer tracking code starting from BIR-1."""
-    rows = conn.execute("SELECT order_code FROM orders WHERE order_code IS NOT NULL").fetchall()
+    """Generate a sequential customer tracking code starting from BIR-1 (concurrency-safe via Postgres sequence)."""
+    if is_postgres():
+        for _ in range(10):
+            seq_val = conn.execute("SELECT nextval('order_code_seq') AS seq_val").fetchone()["seq_val"]
+            candidate = f"BIR-{seq_val}"
+            if not conn.execute("SELECT 1 FROM orders WHERE order_code = ?", (candidate,)).fetchone():
+                return candidate
+        return f"BIR-{secrets.randbelow(900000) + 100000}"
+
+    last_rows = conn.execute(
+        "SELECT order_code FROM orders WHERE order_code IS NOT NULL ORDER BY id DESC LIMIT 10"
+    ).fetchall()
     max_num = 0
-    existing_codes = set()
-    for row in rows:
+    for row in last_rows:
         raw = (row["order_code"] or "").strip().upper()
-        if not raw:
-            continue
-        existing_codes.add(raw)
-        if raw.startswith("BIR-"):
-            suffix = raw[4:]
-            if suffix.isdigit():
-                max_num = max(max_num, int(suffix))
+        if raw.startswith("BIR-") and raw[4:].isdigit():
+            max_num = max(max_num, int(raw[4:]))
         elif raw.isdigit():
             max_num = max(max_num, int(raw))
 
     next_num = max_num + 1
-    while f"BIR-{next_num}" in existing_codes:
+    while conn.execute("SELECT 1 FROM orders WHERE order_code = ?", (f"BIR-{next_num}",)).fetchone():
         next_num += 1
     return f"BIR-{next_num}"
 
