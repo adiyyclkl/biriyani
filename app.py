@@ -17,6 +17,7 @@ from flask import (
     Flask,
     Response,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -35,6 +36,7 @@ app.secret_key = os.getenv("SECRET_KEY", "dev-biriyani-challenge-secret-key")
 
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "biriyani2026")
+WHATSAPP_API_KEY = os.getenv("WHATSAPP_API_KEY", "my_secret_website_key")
 VOLUNTEER_SECTIONS = ("Students", "Madad", "Supporters")
 DONATION_SECTIONS = ("Students", "Madad", "Supporters", "Public")
 
@@ -65,7 +67,7 @@ def get_ingredient_image(name: str) -> str:
         return "/static/images/ingredients/gee.jpg"
     if "oil" in low:
         return "/static/images/ingredients/oil_ghee.jpg"
-    return "/static/images/ingredients/this.jpg"
+    return "/static/images/ingredients/spices.svg"
 
 
 def generate_unique_order_code(conn) -> str:
@@ -2759,6 +2761,56 @@ def admin_settings():
     settings = get_settings(conn)
     conn.close()
     return render_template("admin_settings.html", active_page="settings", settings=settings)
+
+
+# ---------------------------------------------------------------------------
+# 4. WhatsApp Bot API Endpoint
+# ---------------------------------------------------------------------------
+@app.route("/api/whatsapp-order", methods=["POST"])
+def receive_whatsapp_order():
+    api_key = request.headers.get("X-API-KEY", "")
+    expected_key = os.getenv("WHATSAPP_API_KEY", WHATSAPP_API_KEY)
+    if not expected_key or not secrets.compare_digest(api_key, expected_key):
+        return jsonify({"error": "Unauthorized"}), 401
+
+    data = request.get_json(silent=True) or {}
+    customer_name = str(data.get("name") or "").strip()
+    whatsapp_no = str(data.get("whatsapp_no") or "").strip()
+    phone = str(data.get("contact") or whatsapp_no).strip()
+    place = str(data.get("address") or "").strip()
+
+    try:
+        quantity = int(str(data.get("order_count") or "0").strip())
+    except ValueError:
+        quantity = 0
+
+    if not customer_name or not phone or not place or quantity <= 0:
+        return jsonify({"error": "Valid name, contact, address, and order_count (> 0) are required."}), 400
+
+    notes = f"WhatsApp Bot Order (WA: {whatsapp_no})" if whatsapp_no else "WhatsApp Bot Order"
+
+    conn = get_db()
+    settings = get_settings(conn)
+    total_amount = quantity * float(settings["packet_price"])
+    order_code = generate_unique_order_code(conn)
+
+    conn.execute(
+        """
+        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes)
+        VALUES (?, NULL, ?, ?, ?, ?, ?, 'Pending', 'Cash', 'Pending', ?)
+        """,
+        (order_code, customer_name, phone, quantity, total_amount, place, notes),
+    )
+    conn.commit()
+    conn.close()
+
+    return jsonify({
+        "status": "success",
+        "message": "Order added!",
+        "order_code": order_code,
+        "order_no": f"# {order_code.replace('BIR-', '')}",
+        "total_amount": total_amount,
+    }), 200
 
 
 if __name__ == "__main__":
