@@ -628,9 +628,9 @@ def user_dashboard():
     params = [user_id]
 
     if q:
-        query += " AND (customer_name LIKE ? OR phone LIKE ? OR place LIKE ? OR order_code LIKE ?)"
+        query += " AND (customer_name LIKE ? OR phone LIKE ? OR place LIKE ? OR order_code LIKE ? OR care_of LIKE ?)"
         like_q = f"%{q}%"
-        params.extend([like_q, like_q, like_q, like_q])
+        params.extend([like_q, like_q, like_q, like_q, like_q])
     if payment_filter in ("Paid", "Pending"):
         query += " AND payment_status = ?"
         params.append(payment_filter)
@@ -691,6 +691,7 @@ def user_add_order():
     place = (request.form.get("place") or "").strip()
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
+    care_of = (request.form.get("care_of") or "").strip()
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -715,8 +716,8 @@ def user_add_order():
 
     conn.execute(
         """
-        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, care_of, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             order_code,
@@ -728,6 +729,7 @@ def user_add_order():
             place,
             payment_status,
             payment_method,
+            care_of,
             notes,
         ),
     )
@@ -754,6 +756,7 @@ def user_edit_order(order_id):
     place = (request.form.get("place") or "").strip()
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
+    care_of = (request.form.get("care_of") or "").strip()
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -784,7 +787,7 @@ def user_edit_order(order_id):
         """
         UPDATE orders
         SET customer_name = ?, phone = ?, quantity = ?, total_amount = ?, place = ?,
-            payment_status = ?, payment_method = ?, notes = ?
+            payment_status = ?, payment_method = ?, care_of = ?, notes = ?
         WHERE id = ? AND volunteer_id = ?
         """,
         (
@@ -795,6 +798,7 @@ def user_edit_order(order_id):
             place,
             payment_status if payment_status in ("Paid", "Pending") else "Pending",
             payment_method if payment_method in ("Cash", "UPI") else "Cash",
+            care_of,
             notes,
             order_id,
             session["user_id"],
@@ -839,6 +843,7 @@ def user_bulk_add_orders():
     places = request.form.getlist("place[]")
     p_statuses = request.form.getlist("payment_status[]")
     p_methods = request.form.getlist("payment_method[]")
+    care_ofs = request.form.getlist("care_of[]")
     notes_list = request.form.getlist("notes[]")
 
     conn = get_db()
@@ -851,6 +856,7 @@ def user_bulk_add_orders():
         c_name = (names[idx] or "").strip()
         c_phone = (phones[idx] if idx < len(phones) else "").strip()
         c_place = (places[idx] if idx < len(places) else "").strip()
+        c_care_of = (care_ofs[idx] if idx < len(care_ofs) else "").strip()
         c_notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
         p_status = p_statuses[idx] if idx < len(p_statuses) else "Pending"
         p_method = p_methods[idx] if idx < len(p_methods) else "Cash"
@@ -874,8 +880,8 @@ def user_bulk_add_orders():
         order_code = generate_unique_order_code(conn)
         conn.execute(
             """
-            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, care_of, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 order_code,
@@ -887,6 +893,7 @@ def user_bulk_add_orders():
                 c_place,
                 p_status,
                 p_method,
+                c_care_of,
                 c_notes,
             ),
         )
@@ -985,9 +992,9 @@ def user_orders_export_excel():
     query = "SELECT * FROM orders WHERE volunteer_id = ?"
     params = [user_id]
     if q:
-        query += " AND (customer_name LIKE ? OR phone LIKE ? OR place LIKE ?)"
+        query += " AND (customer_name LIKE ? OR phone LIKE ? OR place LIKE ? OR care_of LIKE ?)"
         like_q = f"%{q}%"
-        params.extend([like_q, like_q, like_q])
+        params.extend([like_q, like_q, like_q, like_q])
     if payment_filter in ("Paid", "Pending"):
         query += " AND payment_status = ?"
         params.append(payment_filter)
@@ -995,9 +1002,9 @@ def user_orders_export_excel():
     orders = conn.execute(query, params).fetchall()
     conn.close()
 
-    headers = ["Order ID", "Customer Name", "Phone", "Packets", "Total Amount (INR)", "Place", "Payment Status", "Payment Method", "Delivery Status", "Notes", "Created At"]
+    headers = ["Order ID", "Customer Name", "Phone", "Packets", "Total Amount (INR)", "Place", "C/O (Care Of)", "Payment Status", "Payment Method", "Delivery Status", "Notes", "Created At"]
     rows = [
-        [o["id"], o["customer_name"], o["phone"], o["quantity"], float(o["total_amount"]), o["place"], o["payment_status"], o["payment_method"], o["delivery_status"], o["notes"] or "", str(o["created_at"])]
+        [o["id"], o["customer_name"], o["phone"], o["quantity"], float(o["total_amount"]), o["place"], o["care_of"] or "", o["payment_status"], o["payment_method"], o["delivery_status"], o["notes"] or "", str(o["created_at"])]
         for o in orders
     ]
     filename = f"my_orders_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
@@ -1165,9 +1172,9 @@ def _build_orders_query(args):
     """
     params = []
     if q:
-        query += " AND (o.customer_name LIKE ? OR o.phone LIKE ? OR o.place LIKE ? OR u.name LIKE ? OR o.order_code LIKE ?)"
+        query += " AND (o.customer_name LIKE ? OR o.phone LIKE ? OR o.place LIKE ? OR u.name LIKE ? OR o.order_code LIKE ? OR o.care_of LIKE ?)"
         like_q = f"%{q}%"
-        params.extend([like_q, like_q, like_q, like_q, like_q])
+        params.extend([like_q, like_q, like_q, like_q, like_q, like_q])
     if volunteer_id:
         if volunteer_id == "admin":
             query += " AND o.volunteer_id IS NULL"
@@ -1247,6 +1254,7 @@ def admin_add_order():
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
     delivery_status = request.form.get("delivery_status", "Pending")
+    care_of = (request.form.get("care_of") or "").strip()
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -1268,8 +1276,8 @@ def admin_add_order():
 
     conn.execute(
         """
-        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, care_of, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             order_code,
@@ -1282,6 +1290,7 @@ def admin_add_order():
             payment_status if payment_status in ("Paid", "Pending") else "Pending",
             payment_method if payment_method in ("Cash", "UPI") else "Cash",
             delivery_status if delivery_status in ("Pending", "Delivered") else "Pending",
+            care_of,
             notes,
         ),
     )
@@ -1301,6 +1310,7 @@ def admin_edit_order(order_id):
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
     delivery_status = request.form.get("delivery_status", "Pending")
+    care_of = (request.form.get("care_of") or "").strip()
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -1323,7 +1333,7 @@ def admin_edit_order(order_id):
         """
         UPDATE orders
         SET volunteer_id = ?, customer_name = ?, phone = ?, quantity = ?, total_amount = ?,
-            place = ?, payment_status = ?, payment_method = ?, delivery_status = ?, notes = ?
+            place = ?, payment_status = ?, payment_method = ?, delivery_status = ?, care_of = ?, notes = ?
         WHERE id = ?
         """,
         (
@@ -1336,6 +1346,7 @@ def admin_edit_order(order_id):
             payment_status if payment_status in ("Paid", "Pending") else "Pending",
             payment_method if payment_method in ("Cash", "UPI") else "Cash",
             delivery_status if delivery_status in ("Pending", "Delivered") else "Pending",
+            care_of,
             notes,
             order_id,
         ),
@@ -1383,6 +1394,7 @@ def admin_bulk_add_orders():
     volunteer_ids = request.form.getlist("volunteer_id[]")
     p_statuses = request.form.getlist("payment_status[]")
     p_methods = request.form.getlist("payment_method[]")
+    care_ofs = request.form.getlist("care_of[]")
     notes_list = request.form.getlist("notes[]")
 
     conn = get_db()
@@ -1395,6 +1407,7 @@ def admin_bulk_add_orders():
         c_name = (names[idx] or "").strip()
         c_phone = (phones[idx] if idx < len(phones) else "").strip()
         c_place = (places[idx] if idx < len(places) else "").strip()
+        c_care_of = (care_ofs[idx] if idx < len(care_ofs) else "").strip()
         c_notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
         vol_raw = (volunteer_ids[idx] if idx < len(volunteer_ids) else "").strip()
         p_status = p_statuses[idx] if idx < len(p_statuses) else "Pending"
@@ -1420,10 +1433,10 @@ def admin_bulk_add_orders():
         order_code = generate_unique_order_code(conn)
         conn.execute(
             """
-            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, care_of, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (order_code, vol_id, c_name, c_phone, qty, qty * packet_price, c_place, p_status, p_method, c_notes),
+            (order_code, vol_id, c_name, c_phone, qty, qty * packet_price, c_place, p_status, p_method, c_care_of, c_notes),
         )
         added_count += 1
         total_packets += qty
@@ -1553,9 +1566,9 @@ def admin_orders_export_excel():
     orders = conn.execute(query, params).fetchall()
     conn.close()
 
-    headers = ["Order ID", "Customer Name", "Phone", "Packets", "Total Amount (INR)", "Place", "Payment Status", "Payment Method", "Delivery Status", "Volunteer", "Section", "Notes", "Created At"]
+    headers = ["Order ID", "Customer Name", "Phone", "Packets", "Total Amount (INR)", "Place", "C/O (Care Of)", "Payment Status", "Payment Method", "Delivery Status", "Volunteer", "Section", "Notes", "Created At"]
     rows = [
-        [o["id"], o["customer_name"], o["phone"], o["quantity"], float(o["total_amount"]), o["place"], o["payment_status"], o["payment_method"], o["delivery_status"], o["volunteer_name"], o["volunteer_section"], o["notes"] or "", str(o["created_at"])]
+        [o["id"], o["customer_name"], o["phone"], o["quantity"], float(o["total_amount"]), o["place"], o["care_of"] or "", o["payment_status"], o["payment_method"], o["delivery_status"], o["volunteer_name"], o["volunteer_section"], o["notes"] or "", str(o["created_at"])]
         for o in orders
     ]
     filename = f"biriyani_orders_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
@@ -2109,6 +2122,7 @@ def admin_bulk_add_donations():
     default_section = normalize_donation_section(request.form.get("default_section"))
     p_statuses = request.form.getlist("payment_status[]")
     p_methods = request.form.getlist("payment_method[]")
+    care_ofs = request.form.getlist("care_of[]")
     notes_list = request.form.getlist("notes[]")
 
     conn = get_db()

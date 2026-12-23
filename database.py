@@ -178,6 +178,7 @@ def _init_postgres():
             payment_method TEXT NOT NULL DEFAULT 'Cash' CHECK (payment_method IN ('Cash', 'UPI')),
             delivery_status TEXT NOT NULL DEFAULT 'Pending' CHECK (delivery_status IN ('Pending', 'Delivered')),
             cash_handover_status TEXT NOT NULL DEFAULT 'Pending',
+            care_of TEXT,
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -238,6 +239,7 @@ def _init_postgres():
     conn.execute("ALTER TABLE donations ADD COLUMN IF NOT EXISTS donor_section TEXT NOT NULL DEFAULT 'Public'")
     conn.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_code TEXT")
     conn.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS cash_handover_status TEXT NOT NULL DEFAULT 'Pending'")
+    conn.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS care_of TEXT")
     conn.execute("ALTER TABLE settings ADD COLUMN IF NOT EXISTS upi_id TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE settings ADD COLUMN IF NOT EXISTS upi_name TEXT NOT NULL DEFAULT 'College Biriyani Challenge'")
     conn.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
@@ -335,6 +337,7 @@ def _init_sqlite():
             payment_method TEXT NOT NULL DEFAULT 'Cash' CHECK (payment_method IN ('Cash', 'UPI')),
             delivery_status TEXT NOT NULL DEFAULT 'Pending' CHECK (delivery_status IN ('Pending', 'Delivered')),
             cash_handover_status TEXT NOT NULL DEFAULT 'Pending',
+            care_of TEXT,
             notes TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
@@ -426,6 +429,8 @@ def _init_sqlite():
         cur.execute("ALTER TABLE orders ADD COLUMN order_code TEXT")
     if "cash_handover_status" not in ord_cols:
         cur.execute("ALTER TABLE orders ADD COLUMN cash_handover_status TEXT NOT NULL DEFAULT 'Pending'")
+    if "care_of" not in ord_cols:
+        cur.execute("ALTER TABLE orders ADD COLUMN care_of TEXT")
     cur.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
     cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_order_code ON orders(order_code) WHERE order_code IS NOT NULL")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_orders_volunteer_id ON orders(volunteer_id, id DESC)")
