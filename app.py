@@ -392,7 +392,9 @@ def track_order():
         normalized = cleaned_code if cleaned_code.startswith("BIR-") else (f"BIR-{cleaned_code}" if cleaned_code.isdigit() else cleaned_code)
         order = conn.execute(
             """
-            SELECT o.*, COALESCE(u.name, 'Direct / Admin') AS volunteer_name
+            SELECT o.*,
+                   COALESCE(u.name, 'Direct / Admin') AS volunteer_name,
+                   COALESCE(u.phone, '') AS volunteer_phone
             FROM orders o
             LEFT JOIN users u ON o.volunteer_id = u.id
             WHERE UPPER(o.order_code) = ? OR UPPER(o.order_code) = ?
@@ -2701,6 +2703,63 @@ def admin_volunteer_packets_given(user_id):
             flash(f"Updated packets given to {user['name']}: {qty} pkt(s).", "success")
         conn.commit()
     conn.close()
+    return redirect(url_for("admin_volunteers", section=section_filter, q=q))
+
+
+@app.route("/admin/volunteers/<int:user_id>/edit", methods=["POST"])
+@admin_required
+def admin_edit_volunteer(user_id):
+    name = (request.form.get("name") or "").strip()
+    username = (request.form.get("username") or "").strip().lower()
+    new_password = request.form.get("password") or ""
+    phone = (request.form.get("phone") or "").strip()
+    department = (request.form.get("department") or "").strip()
+    section = normalize_section(request.form.get("section"))
+    section_filter = (request.form.get("section_filter") or "").strip()
+    q = (request.form.get("q") or "").strip()
+
+    if not name or not username:
+        flash("Volunteer Name and Username are required.", "error")
+        return redirect(url_for("admin_volunteers", section=section_filter, q=q))
+
+    conn = get_db()
+    existing_user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not existing_user:
+        conn.close()
+        flash("Volunteer not found.", "error")
+        return redirect(url_for("admin_volunteers", section=section_filter, q=q))
+
+    conflict = conn.execute(
+        "SELECT id FROM users WHERE LOWER(username) = ? AND id != ?",
+        (username, user_id),
+    ).fetchone()
+    if conflict:
+        conn.close()
+        flash(f"Username '@{username}' is already taken by another volunteer.", "error")
+        return redirect(url_for("admin_volunteers", section=section_filter, q=q))
+
+    if new_password.strip():
+        pw_hash = generate_password_hash(new_password)
+        conn.execute(
+            """
+            UPDATE users
+            SET name = ?, username = ?, password_hash = ?, phone = ?, department = ?, section = ?
+            WHERE id = ?
+            """,
+            (name, username, pw_hash, phone, department, section, user_id),
+        )
+    else:
+        conn.execute(
+            """
+            UPDATE users
+            SET name = ?, username = ?, phone = ?, department = ?, section = ?
+            WHERE id = ?
+            """,
+            (name, username, phone, department, section, user_id),
+        )
+    conn.commit()
+    conn.close()
+    flash(f"Updated volunteer '{name}' (@{username})" + (" and password." if new_password.strip() else "."), "success")
     return redirect(url_for("admin_volunteers", section=section_filter, q=q))
 
 

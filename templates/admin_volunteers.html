@@ -181,6 +181,11 @@
                             </span>
                         </td>
                         <td class="px-3 py-3 text-right whitespace-nowrap space-x-1">
+                            <button type="button"
+                                onclick='openEditVolunteerModal({{ v.id }}, {{ v.name|tojson }}, {{ (v.username or "")|tojson }}, {{ (v.section or "Students")|tojson }}, {{ (v.department or "")|tojson }}, {{ (v.phone or "")|tojson }})'
+                                class="px-2 py-1 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 font-semibold">
+                                Edit
+                            </button>
                             <form action="{{ url_for('admin_toggle_volunteer', user_id=v.id) }}" method="POST" class="inline">
                                 <button type="submit"
                                     class="px-2 py-1 rounded-lg border border-slate-200 font-semibold
@@ -381,10 +386,69 @@
         </form>
     </div>
 </div>
+<!-- Edit Volunteer Modal -->
+<div id="editVolunteerModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Edit Volunteer</h3>
+            <button type="button" onclick="closeModal('editVolunteerModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+        </div>
+        <form id="editVolunteerForm" method="POST" class="space-y-3.5">
+            <input type="hidden" name="section_filter" value="{{ section_filter }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
+                <input type="text" name="name" id="ev_name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Username *</label>
+                    <input type="text" name="username" id="ev_username" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">New Password</label>
+                    <input type="password" name="password" id="ev_password" placeholder="Leave blank to keep" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Section</label>
+                    <select name="section" id="ev_section" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                        {% for sec in volunteer_sections %}
+                        <option value="{{ sec }}">{{ sec }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Batch No / Place</label>
+                    <input type="text" name="department" id="ev_department" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                <input type="text" name="phone" id="ev_phone" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('editVolunteerModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
+function openEditVolunteerModal(userId, name, username, section, department, phone) {
+    document.getElementById('editVolunteerForm').action = `/admin/volunteers/${userId}/edit`;
+    document.getElementById('ev_name').value = name || '';
+    document.getElementById('ev_username').value = username || '';
+    document.getElementById('ev_password').value = '';
+    document.getElementById('ev_section').value = section || 'Students';
+    document.getElementById('ev_department').value = department || '';
+    document.getElementById('ev_phone').value = phone || '';
+    openModal('editVolunteerModal');
+}
 function openEditPacketsGivenModal(userId, name, givenPkts, totalPkts) {
     document.getElementById('editPacketsGivenForm').action = `/admin/volunteers/${userId}/packets-given`;
     document.getElementById('pktsModalVolName').textContent = name;
