@@ -294,15 +294,29 @@
                 <div class="flex justify-between"><span>Total Amount:</span><strong class="text-emerald-700" id="waModalAmt"></strong></div>
             </div>
 
-            <div class="flex items-center gap-2.5 pt-1">
-                <button type="button" onclick="closeModal('waSendModal')"
-                    class="flex-1 py-3 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">
-                    Cancel
+            <div class="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50">
+                <img src="{{ url_for('static', filename='images/order_confirmed_banner.jpg') }}" alt="Order Confirmed Poster" class="w-full h-28 object-cover">
+                <div class="flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold text-slate-600 bg-white">
+                    <span>Order Confirmed Poster</span>
+                    <a href="{{ url_for('static', filename='images/order_confirmed_banner.jpg') }}" download="malhar_order_confirmed.jpg" class="text-emerald-700 hover:underline">Download</a>
+                </div>
+            </div>
+
+            <div class="space-y-2 pt-1">
+                <button type="button" onclick="shareWhatsAppWithImage()"
+                    class="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition">
+                    Share Image + Message (Mobile)
                 </button>
-                <a id="waModalSendBtn" href="#" target="_blank" rel="noopener" onclick="closeModal('waSendModal')"
-                    class="flex-1 py-3 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-sm font-bold shadow-sm transition text-center">
-                    Send
-                </a>
+                <div class="flex items-center gap-2.5">
+                    <button type="button" onclick="closeModal('waSendModal')"
+                        class="flex-1 py-3 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">
+                        Cancel
+                    </button>
+                    <a id="waModalSendBtn" href="#" target="_blank" rel="noopener" onclick="closeModal('waSendModal')"
+                        class="flex-1 py-3 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-sm font-bold shadow-sm transition text-center">
+                        Send Text
+                    </a>
+                </div>
             </div>
         </div>
     </div>
@@ -537,27 +551,55 @@
         document.getElementById('add_total_preview').textContent = '₹' + total.toLocaleString('en-IN');
     }
 
+    let currentWaMessage = '';
     function openWhatsAppConfirmModal(phone, customerName, orderCode, quantity, totalAmount) {
         let digits = String(phone || '').replace(/\D/g, '');
         if (digits.length === 10) digits = '91' + digits;
         else if (digits.length === 11 && digits.startsWith('0')) digits = '91' + digits.slice(1);
+        const displayNo = '# ' + String(orderCode || '').replace(/^BIR-/, '');
         const trackUrl = window.location.origin + '/track?code=' + encodeURIComponent(orderCode);
+        const formattedAmt = parseFloat(totalAmount).toLocaleString('en-IN');
         const msg =
-            `Hello ${customerName},\n` +
-            `Your Biriyani order is confirmed!\n\n` +
-            `Order Code: ${orderCode}\n` +
-            `Order Quantity: ${quantity} packet(s)\n` +
-            `Total Amount: ₹${parseFloat(totalAmount).toLocaleString('en-IN')}\n\n` +
-            `Track your order here:\n${trackUrl}`;
+            `السلام عليكم ورحمة الله وبركاته\n` +
+            `പ്രിയപ്പെട്ട ${customerName},\n\n` +
+            `മള്ഹർ ബിരിയാണി ചലഞ്ചിന്റെ ഭാഗമായതിന് ഹൃദയം നിറഞ്ഞ നന്ദി. جزاك الله 🤲🤍\n\n\n` +
+            `നിങ്ങളുടെ ധർമ്മങ്ങൾ അല്ലാഹു സ്വീകരിക്കുകയും അർഹമായ പ്രതിഫലം നൽകി അനുഗ്രഹിക്കുകയും ചെയ്യട്ടെ. ആമീൻ.\n\n\n` +
+            `ബിരിയാണി ഓർഡറുമായി ബന്ധപ്പെട്ട കൂടുതൽ വിവരങ്ങൾ\n\n\n` +
+            `താങ്കളുടെ ഓർഡറിന്റെ നിലവിലെ സ്ഥിതിയും മറ്റ് അനുബന്ധ വിവരങ്ങളും താഴെ നൽകിയിരിക്കുന്ന ലിങ്കിലൂടെ ചെയ്യാവുന്നതാണ്.\n` +
+            `${trackUrl}\n` +
+            `Order Name: ${customerName} | Order Code: ${displayNo} | Qty: ${quantity} | Total: ₹${formattedAmt}\n` +
+            `നിങ്ങളുടെ സഹകരണത്തിനും പിന്തുണയ്ക്കും ഒരിക്കൽക്കൂടി നന്ദി.\n\n\n\n` +
+            `For More Info; 9188670173, 8086628019\n\n\n` +
+            `Malhar Biriyani Challenge 2027\n\n` +
+            `Malharul Uloom Arabic College, Palamthodu`;
+        currentWaMessage = msg;
         const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 
         document.getElementById('waModalCustomer').textContent = customerName;
         document.getElementById('waModalPhone').textContent = phone;
-        document.getElementById('waModalCode').textContent = orderCode;
+        document.getElementById('waModalCode').textContent = displayNo;
         document.getElementById('waModalQty').textContent = quantity + ' packet(s)';
         document.getElementById('waModalAmt').textContent = '₹' + parseFloat(totalAmount).toLocaleString('en-IN');
         document.getElementById('waModalSendBtn').href = waUrl;
         openModal('waSendModal');
+    }
+
+    async function shareWhatsAppWithImage() {
+        try {
+            const resp = await fetch('{{ url_for("static", filename="images/order_confirmed_banner.jpg") }}');
+            const blob = await resp.blob();
+            const file = new File([blob], 'malhar_order_confirmed.jpg', { type: 'image/jpeg' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                await navigator.share({
+                    files: [file],
+                    text: currentWaMessage,
+                });
+                closeModal('waSendModal');
+                return;
+            }
+        } catch (e) {}
+        window.open(document.getElementById('waModalSendBtn').href, '_blank', 'noopener');
+        closeModal('waSendModal');
     }
 
     function openUpiQrModal(amount, code, customerName) {
