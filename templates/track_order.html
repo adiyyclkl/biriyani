@@ -112,7 +112,7 @@
                             <a href="tel:{{ order.volunteer_phone }}"
                                class="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
-                                Call Volunteer ({{ order.volunteer_phone }})
+                                Call Order Coordinator ({{ order.volunteer_phone }})
                             </a>
                             {% endif %}
                         </div>
@@ -147,31 +147,15 @@
                 {% elif code %}
                 <div class="rounded-2xl bg-rose-50 border border-rose-200 p-5 text-center space-y-1">
                     <p class="text-sm font-bold text-rose-800">Order Not Found</p>
-                    <p class="text-xs text-rose-600">No order matched code <strong>{{ code }}</strong>. Please check the code from your volunteer.</p>
+                    <p class="text-xs text-rose-600">No order matched code <strong>{{ code }}</strong>. Please check the code from your order coordinator.</p>
                 </div>
                 {% else %}
                 <div class="rounded-2xl bg-slate-50 border border-slate-200 p-6 text-center space-y-2">
                     <p class="text-sm font-bold text-slate-800">Track Your Biriyani Order</p>
-                    <p class="text-xs text-slate-500">Enter the order code shared by your volunteer (e.g., <strong>BIR-4913</strong>) to view live order &amp; delivery status.</p>
+                    <p class="text-xs text-slate-500">Enter the order code shared by your order coordinator (e.g., <strong>BIR-1</strong>) to view live order &amp; delivery status.</p>
                 </div>
                 {% endif %}
             </div>
-
-            <!-- Instant UPI QR Payment Card (when Pending & UPI ID configured) -->
-            {% if order and upi_uri %}
-            <div class="bg-slate-50 border border-slate-200 rounded-3xl p-4 flex items-center justify-between gap-4">
-                <img src="{{ url_for('upi_qr_image', amount=order.total_amount, note=order.order_code) }}" alt="UPI QR"
-                     class="w-24 h-24 rounded-2xl border border-slate-200 bg-white p-1 shrink-0">
-                <div class="space-y-1.5 min-w-0">
-                    <p class="text-xs font-bold text-slate-900">Pay ₹{{ "{:,.0f}".format(order.total_amount) }} via UPI</p>
-                    <p class="text-[11px] text-slate-500 truncate">UPI ID: {{ settings.upi_id }}</p>
-                    <a href="{{ upi_uri }}"
-                       class="inline-block px-4 py-2 rounded-full bg-[#111315] hover:bg-slate-800 text-white text-xs font-semibold transition">
-                        Pay Now &rarr;
-                    </a>
-                </div>
-            </div>
-            {% endif %}
 
             <!-- Green Bottom Description Card (matching reference bottom card) -->
             {% if order %}
@@ -195,14 +179,14 @@
                 </div>
                 <div class="pt-2 border-t border-white/20 flex flex-wrap items-center justify-between gap-2">
                     <div class="text-xs">
-                        <span class="text-white/80">Volunteer:</span>
+                        <span class="text-white/80">Order Coordinator:</span>
                         <strong class="font-bold">{{ order.volunteer_name }}</strong>
                     </div>
                     {% if order.volunteer_phone %}
                     <a href="tel:{{ order.volunteer_phone }}"
                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-[#2f8f3e] hover:bg-emerald-50 text-xs font-extrabold shadow-xs transition">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
-                        Call Volunteer
+                        Call Order Coordinator
                     </a>
                     {% else %}
                     <a href="tel:9188670173"
