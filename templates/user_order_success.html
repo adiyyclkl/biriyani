@@ -104,7 +104,7 @@
 
                 <div class="space-y-3 pt-2 max-w-sm mx-auto w-full">
                     <button type="button"
-                        onclick='openWhatsAppConfirmModal({{ last_order_success.phone|tojson }}, {{ last_order_success.customer_name|tojson }}, {{ last_order_success.order_code|tojson }}, {{ last_order_success.quantity }}, {{ last_order_success.total_amount }})'
+                        onclick='openWhatsAppConfirmModal({{ last_order_success.phone|tojson }}, {{ last_order_success.customer_name|tojson }}, {{ last_order_success.order_code|tojson }}, {{ last_order_success.quantity }}, {{ last_order_success.total_amount }}, {{ (last_order_success.care_of or "")|tojson }})'
                         class="w-full py-3.5 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white text-sm font-bold transition shadow-xs">
                         Send Code on WhatsApp
                     </button>
@@ -155,8 +155,12 @@
 
             <div class="space-y-2 pt-1">
                 <button type="button" onclick="shareWhatsAppWithImage()"
-                    class="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition">
-                    Send Image with Note (WhatsApp)
+                    class="sm:hidden w-full py-3 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-sm font-bold shadow-sm transition">
+                    Send
+                </button>
+                <button type="button" id="waCopyOpenBtn" onclick="copyImageAndOpenWhatsApp()"
+                    class="hidden sm:block w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+                    Copy Image &amp; Open WhatsApp Web (Ctrl+V)
                 </button>
                 <div class="flex items-center gap-2.5">
                     <button type="button" onclick="closeModal('waSendModal')"
@@ -164,7 +168,7 @@
                         Cancel
                     </button>
                     <a id="waModalSendBtn" href="#" target="_blank" rel="noopener" onclick="closeModal('waSendModal')"
-                        class="flex-1 py-3 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-sm font-bold shadow-sm transition text-center">
+                        class="hidden sm:block flex-1 py-3 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-sm font-bold shadow-sm transition text-center">
                         Send Text
                     </a>
                 </div>
@@ -243,33 +247,39 @@
     });
 
     let currentWaMessage = '';
-    function openWhatsAppConfirmModal(phone, customerName, orderCode, quantity, totalAmount) {
+    function openWhatsAppConfirmModal(phone, customerName, orderCode, quantity, totalAmount, careOf) {
         let digits = String(phone || '').replace(/\D/g, '');
         if (digits.length === 10) digits = '91' + digits;
         else if (digits.length === 11 && digits.startsWith('0')) digits = '91' + digits.slice(1);
         const displayNo = '# ' + String(orderCode || '').replace(/^BIR-/, '');
         const trackUrl = window.location.origin + '/track?code=' + encodeURIComponent(orderCode);
         const formattedAmt = parseFloat(totalAmount).toLocaleString('en-IN');
+        const displayCustomer = careOf ? `${customerName} C/O ${careOf}` : customerName;
         const msg =
-            `السلام عليكم ورحمة الله وبركاته\n` +
-            `പ്രിയപ്പെട്ട ${customerName},\n\n` +
-            `മള്ഹർ ബിരിയാണി ചലഞ്ചിന്റെ ഭാഗമായതിന് ഹൃദയം നിറഞ്ഞ നന്ദി. جزاك الله 🤲🤍\n\n\n` +
-            `നിങ്ങളുടെ ധർമ്മങ്ങൾ അല്ലാഹു സ്വീകരിക്കുകയും അർഹമായ പ്രതിഫലം നൽകി അനുഗ്രഹിക്കുകയും ചെയ്യട്ടെ. ആമീൻ.\n\n\n` +
-            `ബിരിയാണി ഓർഡറുമായി ബന്ധപ്പെട്ട കൂടുതൽ വിവരങ്ങൾ\n\n\n` +
-            `താങ്കളുടെ ഓർഡറിന്റെ നിലവിലെ സ്ഥിതിയും മറ്റ് അനുബന്ധ വിവരങ്ങളും താഴെ നൽകിയിരിക്കുന്ന ലിങ്കിലൂടെ ചെയ്യാവുന്നതാണ്.\n\n` +
-            `${trackUrl}\n\n` +
-            `Order Name : ${customerName}\n` +
+            `അസ്സലാമു അലൈക്കും🤝\n\n` +
+            `പ്രിയപ്പെട്ട ${displayCustomer},\n\n` +
+            `മള്ഹർ ബിരിയാണി ചലഞ്ചിന്റെ ഭാഗമായതിന് ഹൃദയം നിറഞ്ഞ നന്ദി. നിങ്ങളുടെ ധർമ്മങ്ങൾ അല്ലാഹു സ്വീകരിക്കുകയും അർഹമായ പ്രതിഫലം നൽകി അനുഗ്രഹിക്കുകയും ചെയ്യട്ടെ. ആമീൻ.\n\n` +
+            `ബിരിയാണി ഓർഡറുമായി ബന്ധപ്പെട്ട കൂടുതൽ വിവരങ്ങൾ:\n\n` +
+            `Order Name : ${displayCustomer}\n` +
             `Order Code : ${displayNo}\n` +
             `Qty : ${quantity} packet(s)\n` +
             `Total : ₹${formattedAmt}\n\n` +
-            `നിങ്ങളുടെ സഹകരണത്തിനും പിന്തുണയ്ക്കും ഒരിക്കൽക്കൂടി നന്ദി.\n\n\n\n` +
-            `For More Info; 9188670173, 8086628019\n\n\n` +
-            `Malhar Biriyani Challenge 2027\n\n` +
-            `Malharul Uloom Arabic College, Palamthodu`;
+            `താങ്കളുടെ ഓർഡറുമായി ബന്ധപ്പെട്ട വിവരങ്ങൾ താഴെ നൽകിയിരിക്കുന്ന ലിങ്കിലൂടെ അറിയാം. \n\n` +
+            `${trackUrl}\n\n` +
+            `നിങ്ങളുടെ സഹകരണത്തിനും പിന്തുണയ്ക്കും ഒരിക്കൽക്കൂടി നന്ദി.\n\n` +
+            `💫💫💫💫💫💫💫💫\n\n` +
+            `*നിങ്ങളുടെ ഓർഡർ*\n` +
+            `*മള്ഹറിന് ഒരു തണലാണ്*\n\n` +
+            `_രണ്ടാം മള്ഹർ ബിരിയാണി ചലഞ്ച്_\n` +
+            `_2027 ജനുവരി 26, ചൊവ്വ_\n\n` +
+            `📞 ഓർഡറുകൾ സ്വീകരിക്കുന്നു:\n` +
+            `9188670173\n` +
+            `8086628019\n\n` +
+            `> MALHARUL ULOOM ARABIC COLLEGE, PALAMTHODU, KARUVANKALLU`;
         currentWaMessage = msg;
         const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 
-        document.getElementById('waModalCustomer').textContent = customerName;
+        document.getElementById('waModalCustomer').textContent = displayCustomer;
         document.getElementById('waModalPhone').textContent = phone;
         document.getElementById('waModalCode').textContent = displayNo;
         document.getElementById('waModalQty').textContent = quantity + ' packet(s)';
@@ -294,6 +304,27 @@
         } catch (e) {}
         window.open(document.getElementById('waModalSendBtn').href, '_blank', 'noopener');
         closeModal('waSendModal');
+    }
+
+    async function copyImageAndOpenWhatsApp() {
+        const btn = document.getElementById('waCopyOpenBtn');
+        const waHref = document.getElementById('waModalSendBtn').href;
+        try {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.src = '{{ url_for("static", filename="images/order_confirmed_banner.jpg") }}';
+            await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            canvas.getContext('2d').drawImage(img, 0, 0);
+            const pngBlob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+            if (pngBlob && navigator.clipboard && window.ClipboardItem) {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+                if (btn) btn.textContent = 'Image Copied! Press Ctrl+V in WhatsApp';
+            }
+        } catch (e) {}
+        window.open(waHref, '_blank', 'noopener');
     }
     </script>
 </body>

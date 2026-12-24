@@ -738,6 +738,7 @@ def user_add_order():
 
     session["last_order_success"] = {
         "customer_name": customer_name,
+        "care_of": care_of,
         "phone": phone,
         "quantity": quantity,
         "total_amount": total_amount,
