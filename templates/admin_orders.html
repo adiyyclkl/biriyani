@@ -237,6 +237,25 @@
             </table>
         </div>
     </form>
+
+    {% if total_pages > 1 %}
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/90 px-4 py-3 text-xs">
+        <span class="text-slate-500">
+            Page <strong class="text-slate-900">{{ page }}</strong> of <strong class="text-slate-900">{{ total_pages }}</strong>
+            &middot; {{ summary.count }} total orders
+        </span>
+        <div class="flex items-center gap-2">
+            {% if page > 1 %}
+            <a href="{{ url_for('admin_orders', page=page-1, q=filters.q, volunteer_id=filters.volunteer_id, volunteer_section=filters.volunteer_section, payment_status=filters.payment_status, payment_method=filters.payment_method, delivery_status=filters.delivery_status, place=filters.place) }}"
+               class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700">&larr; Previous</a>
+            {% endif %}
+            {% if page < total_pages %}
+            <a href="{{ url_for('admin_orders', page=page+1, q=filters.q, volunteer_id=filters.volunteer_id, volunteer_section=filters.volunteer_section, payment_status=filters.payment_status, payment_method=filters.payment_method, delivery_status=filters.delivery_status, place=filters.place) }}"
+               class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold">Next Page &rarr;</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 </div>
 
 <!-- Import Orders Excel Modal -->

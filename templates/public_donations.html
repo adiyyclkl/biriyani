@@ -136,6 +136,25 @@
             <p class="py-10 text-center text-sm text-slate-400">No donations match the selected filters.</p>
             {% endfor %}
         </section>
+
+        {% if total_pages > 1 %}
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/90 px-4 py-3 text-xs">
+            <span class="text-slate-500">
+                Page <strong class="text-slate-900">{{ page }}</strong> of <strong class="text-slate-900">{{ total_pages }}</strong>
+                &middot; {{ total_count }} donations
+            </span>
+            <div class="flex items-center gap-2">
+                {% if page > 1 %}
+                <a href="{{ url_for('public_donations', page=page-1, item=item_filter, section=section_filter, payment_status=payment_filter, q=q) }}"
+                   class="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700">&larr; Previous</a>
+                {% endif %}
+                {% if page < total_pages %}
+                <a href="{{ url_for('public_donations', page=page+1, item=item_filter, section=section_filter, payment_status=payment_filter, q=q) }}"
+                   class="px-3.5 py-1.5 rounded-xl bg-[#111315] hover:bg-slate-800 text-white font-semibold">Next Page &rarr;</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
     </main>
 
     <!-- Floating Bottom Pill Dock -->

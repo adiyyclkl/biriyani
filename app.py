@@ -346,30 +346,52 @@ def public_donations():
     conn = get_db()
     settings = get_settings(conn)
 
-    query = "SELECT * FROM donations WHERE status = 'Approved'"
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+    per_page = 50
+    offset = (page - 1) * per_page
+
+    base_where = " WHERE status = 'Approved'"
     params = []
 
     if item_filter:
-        query += " AND LOWER(item_name) = LOWER(?)"
+        base_where += " AND LOWER(item_name) = LOWER(?)"
         params.append(item_filter)
     if section_filter in DONATION_SECTIONS:
-        query += " AND donor_section = ?"
+        base_where += " AND donor_section = ?"
         params.append(section_filter)
     if payment_filter in ("Paid", "Unpaid"):
-        query += " AND payment_status = ?"
+        base_where += " AND payment_status = ?"
         params.append(payment_filter)
     if q:
-        query += " AND (item_name LIKE ? OR donor_name LIKE ? OR notes LIKE ?)"
+        base_where += " AND (item_name LIKE ? OR donor_name LIKE ? OR notes LIKE ?)"
         like_q = f"%{q}%"
         params.extend([like_q, like_q, like_q])
 
-    query += " ORDER BY id DESC"
-    donations = conn.execute(query, params).fetchall()
+    counts = conn.execute(
+        f"""
+        SELECT COUNT(*) AS total_count,
+               COALESCE(SUM(CASE WHEN COALESCE(payment_status, 'Unpaid') = 'Paid' THEN 1 ELSE 0 END), 0) AS paid_count
+        FROM donations {base_where}
+        """,
+        params,
+    ).fetchone()
+    total_count = int(counts["total_count"] or 0)
+    paid_count = int(counts["paid_count"] or 0)
+    unpaid_count = total_count - paid_count
+    total_pages = max(1, (total_count + per_page - 1) // per_page)
+    if page > total_pages:
+        page = total_pages
+        offset = (page - 1) * per_page
+
+    donations = conn.execute(
+        f"SELECT * FROM donations {base_where} ORDER BY id DESC LIMIT ? OFFSET ?",
+        params + [per_page, offset],
+    ).fetchall()
     preset_items = conn.execute("SELECT name FROM donation_items ORDER BY name ASC").fetchall()
     conn.close()
-
-    paid_count = sum(1 for d in donations if (d["payment_status"] or "Unpaid") == "Paid")
-    unpaid_count = len(donations) - paid_count
 
     return render_template(
         "public_donations.html",
@@ -383,6 +405,9 @@ def public_donations():
         q=q,
         paid_count=paid_count,
         unpaid_count=unpaid_count,
+        page=page,
+        total_pages=total_pages,
+        total_count=total_count,
     )
 
 
@@ -1221,10 +1246,35 @@ def _build_orders_query(args):
 @app.route("/admin/orders")
 @admin_required
 def admin_orders():
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+    per_page = 100
+    offset = (page - 1) * per_page
+
     conn = get_db()
     settings = get_settings(conn)
     query, params, filters = _build_orders_query(request.args)
-    orders = conn.execute(query, params).fetchall()
+
+    agg = conn.execute(
+        f"""
+        SELECT COUNT(*) AS cnt,
+               COALESCE(SUM(quantity), 0) AS pkts,
+               COALESCE(SUM(total_amount), 0) AS rev,
+               COALESCE(SUM(CASE WHEN payment_status = 'Paid' THEN total_amount ELSE 0 END), 0) AS paid
+        FROM ({query}) AS sub
+        """,
+        params,
+    ).fetchone()
+
+    total_count = int(agg["cnt"] or 0)
+    total_pages = max(1, (total_count + per_page - 1) // per_page)
+    if page > total_pages:
+        page = total_pages
+        offset = (page - 1) * per_page
+
+    orders = conn.execute(f"{query} LIMIT ? OFFSET ?", params + [per_page, offset]).fetchall()
 
     volunteers = conn.execute("SELECT id, name FROM users ORDER BY name ASC").fetchall()
     places = [
@@ -1233,10 +1283,10 @@ def admin_orders():
     ]
 
     summary = {
-        "count": len(orders),
-        "packets": sum(int(o["quantity"]) for o in orders),
-        "revenue": sum(float(o["total_amount"]) for o in orders),
-        "paid": sum(float(o["total_amount"]) for o in orders if o["payment_status"] == "Paid"),
+        "count": total_count,
+        "packets": int(agg["pkts"] or 0),
+        "revenue": float(agg["rev"] or 0),
+        "paid": float(agg["paid"] or 0),
     }
     conn.close()
 
@@ -1250,6 +1300,9 @@ def admin_orders():
         filters=filters,
         summary=summary,
         volunteer_sections=VOLUNTEER_SECTIONS,
+        page=page,
+        total_pages=total_pages,
+        per_page=per_page,
     )
 
 
@@ -2423,8 +2476,33 @@ def admin_donations_import_excel():
 def admin_volunteers():
     section_filter = (request.args.get("section") or "").strip()
     q = (request.args.get("q") or "").strip()
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+    per_page = 50
+    offset = (page - 1) * per_page
+
     conn = get_db()
-    query = """
+    where_sql = " WHERE 1=1"
+    params = []
+    if section_filter in VOLUNTEER_SECTIONS:
+        where_sql += " AND u.section = ?"
+        params.append(section_filter)
+    if q:
+        where_sql += " AND (u.name LIKE ? OR u.username LIKE ? OR u.department LIKE ? OR u.phone LIKE ? OR u.email LIKE ?)"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q, like_q, like_q, like_q])
+
+    total_count = int(
+        conn.execute(f"SELECT COUNT(*) AS cnt FROM users u {where_sql}", params).fetchone()["cnt"] or 0
+    )
+    total_pages = max(1, (total_count + per_page - 1) // per_page)
+    if page > total_pages:
+        page = total_pages
+        offset = (page - 1) * per_page
+
+    query = f"""
         SELECT u.*,
                COUNT(o.id) AS order_count,
                COALESCE(SUM(o.quantity), 0) AS total_packets,
@@ -2433,21 +2511,12 @@ def admin_volunteers():
                COALESCE(SUM(CASE WHEN o.payment_status = 'Paid' AND o.payment_method = 'Cash' AND o.cash_handover_status = 'Handed Over' THEN o.total_amount ELSE 0 END), 0) AS cash_handed_over
         FROM users u
         LEFT JOIN orders o ON u.id = o.volunteer_id
-        WHERE 1=1
-    """
-    params = []
-    if section_filter in VOLUNTEER_SECTIONS:
-        query += " AND u.section = ?"
-        params.append(section_filter)
-    if q:
-        query += " AND (u.name LIKE ? OR u.username LIKE ? OR u.department LIKE ? OR u.phone LIKE ? OR u.email LIKE ?)"
-        like_q = f"%{q}%"
-        params.extend([like_q, like_q, like_q, like_q, like_q])
-    query += """
+        {where_sql}
         GROUP BY u.id
         ORDER BY total_packets DESC, u.created_at DESC
+        LIMIT ? OFFSET ?
     """
-    volunteers = conn.execute(query, params).fetchall()
+    volunteers = conn.execute(query, params + [per_page, offset]).fetchall()
     conn.close()
 
     return render_template(
@@ -2457,6 +2526,10 @@ def admin_volunteers():
         section_filter=section_filter,
         volunteer_sections=VOLUNTEER_SECTIONS,
         q=q,
+        page=page,
+        total_pages=total_pages,
+        total_count=total_count,
+        offset=offset,
     )
 
 

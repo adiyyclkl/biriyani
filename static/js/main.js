@@ -48,3 +48,29 @@ function toggleAdminSidebar() {
     sidebar.classList.toggle('-translate-x-full');
     backdrop.classList.toggle('hidden');
 }
+
+// Prevent accidental double-tap form submissions on POST forms
+document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (!form || (form.method || '').toUpperCase() !== 'POST') return;
+    if (form.dataset.submitting === '1') {
+        e.preventDefault();
+        return;
+    }
+    form.dataset.submitting = '1';
+    const submitBtn = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+    if (submitBtn && !submitBtn.disabled) {
+        submitBtn.dataset.origHtml = submitBtn.innerHTML;
+        submitBtn.disabled = true;
+        submitBtn.classList.add('opacity-70', 'cursor-not-allowed');
+        if (submitBtn.tagName === 'BUTTON' && submitBtn.textContent.trim().length > 2) {
+            submitBtn.textContent = 'Saving...';
+        }
+        setTimeout(() => {
+            form.dataset.submitting = '';
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+            if (submitBtn.dataset.origHtml) submitBtn.innerHTML = submitBtn.dataset.origHtml;
+        }, 6000);
+    }
+});
