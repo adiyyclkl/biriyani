@@ -39,6 +39,29 @@ def build_sample_excel(headers: list[str], sample_rows: list[list], filename: st
     )
 
 
+def build_multi_sheet_excel_fast(sheets: list[tuple[str, list[str], list[list]]], filename: str) -> Response:
+    """
+    Build a multi-sheet .xlsx workbook using openpyxl write_only=True mode.
+    Uses minimal CPU and RAM even with 10,000+ rows (no per-cell style objects or column scans).
+    """
+    wb = Workbook(write_only=True)
+    for sheet_title, headers, rows in sheets:
+        ws = wb.create_sheet(title=sheet_title[:31])
+        ws.append(headers)
+        for row in rows:
+            ws.append(row)
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+
+    return Response(
+        output.getvalue(),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
 def read_spreadsheet_rows(file_storage) -> list[dict]:
     """
     Parse an uploaded .xlsx or .csv file into a list of dicts with lowercase stripped keys.

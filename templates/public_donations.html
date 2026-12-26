@@ -95,6 +95,7 @@
             {% for d in donations %}
             <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-8 text-xs font-extrabold text-slate-400 shrink-0">#{{ (offset or 0) + loop.index }}</span>
                     <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-xs font-bold
                         {% if d.donation_type == 'Cash' %} bg-sky-50 text-sky-700 {% else %} bg-emerald-50 text-emerald-700 {% endif %}">
                         {{ '₹' if d.donation_type == 'Cash' else '+' }}

@@ -27,7 +27,7 @@ from flask import (
 )
 
 from database import get_db, get_settings, init_db, is_postgres
-from excel_utils import build_sample_excel, read_spreadsheet_rows
+from excel_utils import build_multi_sheet_excel_fast, build_sample_excel, read_spreadsheet_rows
 from pdf_utils import build_pdf_download
 
 load_dotenv()
@@ -408,6 +408,7 @@ def public_donations():
         page=page,
         total_pages=total_pages,
         total_count=total_count,
+        offset=offset,
     )
 
 
@@ -2914,6 +2915,120 @@ def admin_settings():
     settings = get_settings(conn)
     conn.close()
     return render_template("admin_settings.html", active_page="settings", settings=settings)
+
+
+@app.route("/admin/settings/export-all-excel")
+@admin_required
+def admin_export_all_excel():
+    """Export all challenge data (Orders, Volunteers, Expenses, Donations, Targets, Settings) in one low-CPU .xlsx."""
+    conn = get_db()
+    settings = get_settings(conn)
+    orders = conn.execute(
+        """
+        SELECT o.id, o.order_code, o.customer_name, o.phone, o.quantity, o.total_amount,
+               o.place, o.care_of, o.payment_status, o.payment_method, o.delivery_status,
+               o.cash_handover_status, COALESCE(u.name, 'Direct / Admin') AS volunteer_name,
+               COALESCE(u.section, 'Direct') AS volunteer_section, o.notes, o.created_at
+        FROM orders o
+        LEFT JOIN users u ON o.volunteer_id = u.id
+        ORDER BY o.id DESC
+        """
+    ).fetchall()
+    volunteers = conn.execute(
+        """
+        SELECT id, name, username, section, department, phone, email, packets_given, is_active, created_at
+        FROM users
+        ORDER BY id ASC
+        """
+    ).fetchall()
+    expenses = conn.execute(
+        "SELECT id, title, category, amount, expense_date, notes, created_at FROM expenses ORDER BY id DESC"
+    ).fetchall()
+    donations = conn.execute(
+        """
+        SELECT id, donation_type, item_name, quantity, unit, donor_name, donor_phone,
+               donor_address, donor_section, status, payment_status, payment_method, notes, created_at
+        FROM donations
+        ORDER BY id DESC
+        """
+    ).fetchall()
+    targets = conn.execute(
+        "SELECT id, name, default_unit, expected_qty, show_on_home FROM donation_items ORDER BY id ASC"
+    ).fetchall()
+    conn.close()
+
+    sheets = [
+        (
+            "Orders",
+            ["ID", "Order Code", "Customer Name", "Phone", "Packets", "Total (INR)", "Place", "C/O", "Payment Status", "Method", "Delivery", "Cash Handover", "Volunteer", "Section", "Notes", "Created At"],
+            [
+                [
+                    o["id"], o["order_code"] or "", o["customer_name"], o["phone"],
+                    o["quantity"], float(o["total_amount"]), o["place"], o["care_of"] or "",
+                    o["payment_status"], o["payment_method"], o["delivery_status"],
+                    o["cash_handover_status"], o["volunteer_name"], o["volunteer_section"],
+                    o["notes"] or "", str(o["created_at"]),
+                ]
+                for o in orders
+            ],
+        ),
+        (
+            "Volunteers",
+            ["ID", "Name", "Username", "Section", "Batch or Place", "Phone", "Email", "Packets Given", "Status", "Created At"],
+            [
+                [
+                    v["id"], v["name"], v["username"] or "", v["section"] or "Students",
+                    v["department"] or "", v["phone"] or "", v["email"], v["packets_given"] or 0,
+                    "Active" if v["is_active"] else "Blocked", str(v["created_at"]),
+                ]
+                for v in volunteers
+            ],
+        ),
+        (
+            "Expenses",
+            ["ID", "Title", "Category", "Amount (INR)", "Date", "Notes", "Created At"],
+            [
+                [e["id"], e["title"], e["category"], float(e["amount"]), e["expense_date"], e["notes"] or "", str(e["created_at"])]
+                for e in expenses
+            ],
+        ),
+        (
+            "Donations",
+            ["ID", "Type", "Item", "Quantity", "Unit", "Donor Name", "Phone", "Address", "Section", "Approval Status", "Payment Status", "Method", "Notes", "Created At"],
+            [
+                [
+                    d["id"], d["donation_type"], d["item_name"], float(d["quantity"]), d["unit"],
+                    d["donor_name"], d["donor_phone"] or "", d["donor_address"] or "",
+                    d["donor_section"] or "Public", d["status"], d["payment_status"] or "Unpaid",
+                    d["payment_method"] or "Cash", d["notes"] or "", str(d["created_at"]),
+                ]
+                for d in donations
+            ],
+        ),
+        (
+            "Ingredient Targets",
+            ["ID", "Item Name", "Unit", "Expected Qty", "Show on Home"],
+            [
+                [t["id"], t["name"], t["default_unit"], float(t["expected_qty"] or 0), "Yes" if t["show_on_home"] else "No"]
+                for t in targets
+            ],
+        ),
+        (
+            "Settings",
+            ["Event Name", "Target Orders", "Packet Price", "UPI ID", "UPI Name", "Show Detailed Expenses", "Show Donor Names"],
+            [
+                [
+                    settings["event_name"], settings["target_orders"], float(settings["packet_price"]),
+                    settings["upi_id"] or "", settings["upi_name"] or "",
+                    "Yes" if settings["show_detailed_expenses"] else "No",
+                    "Yes" if settings["show_donor_names"] else "No",
+                ]
+            ],
+        ),
+    ]
+
+    filename = f"biriyani_full_backup_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return build_multi_sheet_excel_fast(sheets, filename)
 
 
 # ---------------------------------------------------------------------------
