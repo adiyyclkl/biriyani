@@ -3045,6 +3045,30 @@ def admin_export_all_excel():
 # ---------------------------------------------------------------------------
 # 4. WhatsApp Bot API Endpoint
 # ---------------------------------------------------------------------------
+@app.route("/api/last-order-number", methods=["GET"])
+def api_last_order_number():
+    """Return the highest numeric BIR-<N> order number on the main site."""
+    conn = get_db()
+    if is_postgres():
+        row = conn.execute(
+            """
+            SELECT COALESCE(MAX(CAST(SUBSTRING(order_code FROM 5) AS INTEGER)), 0) AS mx
+            FROM orders
+            WHERE order_code ~ '^BIR-[0-9]+$'
+            """
+        ).fetchone()
+        last_num = int(row["mx"] or 0) if row else 0
+    else:
+        rows = conn.execute("SELECT order_code FROM orders WHERE order_code IS NOT NULL ORDER BY id DESC LIMIT 50").fetchall()
+        last_num = 0
+        for r in rows:
+            raw = (r["order_code"] or "").strip().upper()
+            if raw.startswith("BIR-") and raw[4:].isdigit():
+                last_num = max(last_num, int(raw[4:]))
+    conn.close()
+    return jsonify({"last_number": last_num}), 200
+
+
 @app.route("/api/whatsapp-order", methods=["POST"])
 def receive_whatsapp_order():
     api_key = request.headers.get("X-API-KEY", "")
