@@ -125,6 +125,26 @@ def init_db():
 
 def _init_postgres():
     conn = get_db()
+    if os.getenv("RUN_INIT_DB") != "1":
+        try:
+            ready = conn.execute(
+                """
+                SELECT
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_name = 'orders' AND column_name = 'care_of'
+                    ) AS has_col,
+                    EXISTS (
+                        SELECT 1 FROM pg_class
+                        WHERE relkind = 'S' AND relname = 'order_code_seq'
+                    ) AS has_seq
+                """
+            ).fetchone()
+            if ready and ready["has_col"] and ready["has_seq"]:
+                conn.close()
+                return
+        except Exception:
+            pass
     ddl_statements = [
         """
         CREATE TABLE IF NOT EXISTS settings (

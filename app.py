@@ -18,6 +18,7 @@ from flask import (
     Response,
     flash,
     jsonify,
+    make_response,
     redirect,
     render_template,
     request,
@@ -278,22 +279,27 @@ def index():
 
     conn.close()
 
-    return render_template(
-        "index.html",
-        settings=settings,
-        order_stats=order_stats,
-        total_packets=total_packets,
-        target_orders=target_orders,
-        progress_pct=progress_pct,
-        progress_bar_pct=progress_bar_pct,
-        remaining_orders=remaining_orders,
-        expenses=expenses,
-        total_expenses=total_expenses,
-        in_kind_donations=in_kind_donations,
-        cash_donations=cash_donations,
-        total_cash_donations=total_cash_donations,
-        specific_items_progress=specific_items_progress,
+    resp = make_response(
+        render_template(
+            "index.html",
+            settings=settings,
+            order_stats=order_stats,
+            total_packets=total_packets,
+            target_orders=target_orders,
+            progress_pct=progress_pct,
+            progress_bar_pct=progress_bar_pct,
+            remaining_orders=remaining_orders,
+            expenses=expenses,
+            total_expenses=total_expenses,
+            in_kind_donations=in_kind_donations,
+            cash_donations=cash_donations,
+            total_cash_donations=total_cash_donations,
+            specific_items_progress=specific_items_progress,
+        )
     )
+    if not session.get("_flashes"):
+        resp.headers["Cache-Control"] = "public, max-age=15, s-maxage=30, stale-while-revalidate=60"
+    return resp
 
 
 @app.route("/public/donate", methods=["POST"])
