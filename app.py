@@ -1198,6 +1198,7 @@ def _build_orders_query(args):
     payment_method = (args.get("payment_method") or "").strip()
     delivery_status = (args.get("delivery_status") or "").strip()
     place = (args.get("place") or "").strip()
+    care_of = (args.get("care_of") or "").strip()
 
     query = """
         SELECT o.*,
@@ -1233,6 +1234,9 @@ def _build_orders_query(args):
     if place:
         query += " AND o.place = ?"
         params.append(place)
+    if care_of:
+        query += " AND o.care_of = ?"
+        params.append(care_of)
 
     query += " ORDER BY o.id DESC"
     return query, params, {
@@ -1243,6 +1247,7 @@ def _build_orders_query(args):
         "payment_method": payment_method,
         "delivery_status": delivery_status,
         "place": place,
+        "care_of": care_of,
     }
 
 
@@ -1284,6 +1289,10 @@ def admin_orders():
         r["place"]
         for r in conn.execute("SELECT DISTINCT place FROM orders ORDER BY place ASC").fetchall()
     ]
+    care_ofs = [
+        r["care_of"]
+        for r in conn.execute("SELECT DISTINCT care_of FROM orders WHERE care_of IS NOT NULL AND care_of != '' ORDER BY care_of ASC").fetchall()
+    ]
 
     summary = {
         "count": total_count,
@@ -1300,6 +1309,7 @@ def admin_orders():
         orders=orders,
         volunteers=volunteers,
         places=places,
+        care_ofs=care_ofs,
         filters=filters,
         summary=summary,
         volunteer_sections=VOLUNTEER_SECTIONS,
