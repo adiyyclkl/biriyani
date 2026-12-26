@@ -38,7 +38,7 @@ app.secret_key = os.getenv("SECRET_KEY", "dev-biriyani-challenge-secret-key")
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "biriyani2026")
 WHATSAPP_API_KEY = os.getenv("WHATSAPP_API_KEY", "my_secret_website_key")
-ORDER_COLLECTOR_URL = os.getenv("ORDER_COLLECTOR_URL", "https://malharchallengeordercollecter.vercel.app").strip()
+ORDER_COLLECTOR_URL = os.getenv("ORDER_COLLECTOR_URL", "https://malhar-order.vercel.app").strip()
 VOLUNTEER_SECTIONS = ("Students", "Madad", "Supporters")
 DONATION_SECTIONS = ("Students", "Madad", "Supporters", "Public")
 
