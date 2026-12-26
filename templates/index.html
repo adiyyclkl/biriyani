@@ -103,7 +103,7 @@
                         </div>
 
                         <div class="pt-2">
-                            <a href="{{ url_for('user_login') }}"
+                            <a href="{{ order_collector_url or url_for('user_login') }}"
                                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/15 text-white text-xs font-semibold transition">
                                 Submit Orders
                                 <span>&rarr;</span>

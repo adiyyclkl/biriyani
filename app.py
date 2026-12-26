@@ -38,6 +38,7 @@ app.secret_key = os.getenv("SECRET_KEY", "dev-biriyani-challenge-secret-key")
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "biriyani2026")
 WHATSAPP_API_KEY = os.getenv("WHATSAPP_API_KEY", "my_secret_website_key")
+ORDER_COLLECTOR_URL = os.getenv("ORDER_COLLECTOR_URL", "https://malharchallengeordercollecter.vercel.app").strip()
 VOLUNTEER_SECTIONS = ("Students", "Madad", "Supporters")
 DONATION_SECTIONS = ("Students", "Madad", "Supporters", "Public")
 
@@ -207,6 +208,7 @@ def inject_globals():
     return {
         "site_settings": settings,
         "current_year": datetime.now().year,
+        "order_collector_url": os.getenv("ORDER_COLLECTOR_URL", ORDER_COLLECTOR_URL).strip(),
     }
 
 
@@ -1734,6 +1736,10 @@ def admin_orders_import_excel():
 
     conn = get_db()
     packet_price = float(get_settings(conn)["packet_price"])
+    vol_rows = conn.execute("SELECT id, name, username FROM users").fetchall()
+    vol_by_username = {(v["username"] or "").strip().lower(): v["id"] for v in vol_rows if v["username"]}
+    vol_by_name = {(v["name"] or "").strip().lower(): v["id"] for v in vol_rows if v["name"]}
+
     added = 0
     for r in rows:
         name = r.get("customer name") or r.get("name") or ""
@@ -1751,14 +1757,19 @@ def admin_orders_import_excel():
         p_method = "UPI" if p_method.upper() == "UPI" else "Cash"
         d_status = r.get("delivery status") or "Pending"
         d_status = d_status.title() if d_status.title() in ("Delivered", "Pending") else "Pending"
+        care_of = r.get("c/o (care of)") or r.get("c/o") or r.get("care of") or r.get("care_of") or ""
         notes = r.get("notes") or ""
+        vol_uname = (r.get("volunteer username") or "").strip().lower()
+        vol_name = (r.get("volunteer") or "").strip().lower()
+        vol_id = vol_by_username.get(vol_uname) or vol_by_name.get(vol_name) or None
+
         order_code = generate_unique_order_code(conn)
         conn.execute(
             """
-            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, payment_status, payment_method, delivery_status, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (order_code, None, name, phone, qty, qty * packet_price, place, p_status, p_method, d_status, notes),
+            (order_code, vol_id, name, phone, qty, qty * packet_price, place, care_of, p_status, p_method, d_status, notes),
         )
         added += 1
     conn.commit()
