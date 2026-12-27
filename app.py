@@ -3126,6 +3126,127 @@ def receive_whatsapp_order():
     }), 200
 
 
+@app.route("/api/sync-orders", methods=["POST"])
+def api_sync_orders():
+    """Idempotent, low-CPU batch endpoint to receive unsynced orders from collector web."""
+    api_key = request.headers.get("X-API-KEY", "")
+    expected_key = os.getenv("SYNC_API_KEY") or os.getenv("WHATSAPP_API_KEY", WHATSAPP_API_KEY)
+    if not expected_key or not secrets.compare_digest(api_key, expected_key):
+        return jsonify({"error": "Unauthorized"}), 401
+
+    payload = request.get_json(silent=True) or {}
+    incoming = payload.get("orders") or []
+    if not isinstance(incoming, list):
+        return jsonify({"error": "orders must be a list"}), 400
+    if len(incoming) > 200:
+        return jsonify({"error": "Max 200 orders per batch"}), 400
+    if not incoming:
+        return jsonify({"status": "success", "inserted": 0, "skipped": 0, "confirmed_codes": []}), 200
+
+    conn = get_db()
+    try:
+        packet_price = float(get_settings(conn)["packet_price"])
+        vol_rows = conn.execute("SELECT id, name, username FROM users").fetchall()
+        vol_by_username = {(v["username"] or "").strip().lower(): v["id"] for v in vol_rows if v["username"]}
+        vol_by_name = {(v["name"] or "").strip().lower(): v["id"] for v in vol_rows if v["name"]}
+
+        rows_to_insert = []
+        candidate_codes = []
+        for item in incoming:
+            if not isinstance(item, dict):
+                continue
+            order_code = str(item.get("order_code") or "").strip().upper()
+            customer_name = str(item.get("customer_name") or "").strip()
+            phone = str(item.get("phone") or "").strip()
+            place = str(item.get("place") or "").strip()
+            try:
+                qty = int(item.get("quantity") or 0)
+            except (TypeError, ValueError):
+                qty = 0
+            if not order_code or not customer_name or not phone or not place or qty <= 0:
+                continue
+
+            try:
+                total_amount = float(item.get("total_amount")) if item.get("total_amount") is not None else qty * packet_price
+            except (TypeError, ValueError):
+                total_amount = qty * packet_price
+
+            p_status = str(item.get("payment_status") or "Pending").strip().title()
+            p_status = p_status if p_status in ("Paid", "Pending") else "Pending"
+            p_method = str(item.get("payment_method") or "Cash").strip()
+            p_method = "UPI" if p_method.upper() == "UPI" else "Cash"
+            d_status = str(item.get("delivery_status") or "Pending").strip().title()
+            d_status = d_status if d_status in ("Delivered", "Pending") else "Pending"
+            care_of = str(item.get("care_of") or "").strip()
+            notes = str(item.get("notes") or "").strip()
+
+            vol_uname = str(item.get("volunteer_username") or "").strip().lower()
+            vol_name = str(item.get("volunteer_name") or "").strip().lower()
+            vol_id = vol_by_username.get(vol_uname) or vol_by_name.get(vol_name) or None
+
+            candidate_codes.append(order_code)
+            rows_to_insert.append((
+                order_code, vol_id, customer_name, phone, qty, total_amount,
+                place, care_of, p_status, p_method, d_status, notes,
+            ))
+
+        if not rows_to_insert:
+            return jsonify({"status": "success", "inserted": 0, "skipped": 0, "confirmed_codes": []}), 200
+
+        placeholders = ",".join(["?"] * len(candidate_codes))
+        existing_before = {
+            r["order_code"]
+            for r in conn.execute(
+                f"SELECT order_code FROM orders WHERE order_code IN ({placeholders})",
+                candidate_codes,
+            ).fetchall()
+        }
+
+        if is_postgres():
+            import psycopg2.extras
+            cur = conn._conn.cursor()
+            psycopg2.extras.execute_values(
+                cur,
+                """
+                INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, payment_status, payment_method, delivery_status, notes)
+                VALUES %s
+                ON CONFLICT (order_code) DO NOTHING
+                """,
+                rows_to_insert,
+                page_size=200,
+            )
+        else:
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, payment_status, payment_method, delivery_status, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                rows_to_insert,
+            )
+
+        conn.commit()
+
+        confirmed_rows = conn.execute(
+            f"SELECT order_code FROM orders WHERE order_code IN ({placeholders})",
+            candidate_codes,
+        ).fetchall()
+        confirmed_codes = [r["order_code"] for r in confirmed_rows]
+        inserted_count = len([c for c in confirmed_codes if c not in existing_before])
+        skipped_count = len(confirmed_codes) - inserted_count
+
+        return jsonify({
+            "status": "success",
+            "inserted": inserted_count,
+            "skipped": skipped_count,
+            "confirmed_codes": confirmed_codes,
+        }), 200
+    except Exception as exc:
+        conn.rollback()
+        return jsonify({"error": f"Sync failed: {exc}"}), 500
+    finally:
+        conn.close()
+
+
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "5050"))
     app.run(debug=True, use_reloader=False, host="127.0.0.1", port=port)
