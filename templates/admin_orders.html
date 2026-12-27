@@ -191,7 +191,8 @@
                             <p class="font-bold text-slate-900">{{ o.customer_name }}</p>
                             <p class="text-[11px] text-slate-500">
                                 {{ o.phone }}
-                                {% if o.care_of %} &middot; <span class="text-indigo-600 font-semibold">C/O: {{ o.care_of }}</span>{% endif %}
+                                {% set display_co = o.care_of or (o.volunteer_name if o.volunteer_name and o.volunteer_name != 'Direct / Admin' else '') %}
+                                {% if display_co %} &middot; <span class="text-indigo-600 font-semibold">C/O: {{ display_co }}</span>{% endif %}
                             </p>
                         </td>
                         <td class="px-4 py-3.5 font-medium text-slate-700">
