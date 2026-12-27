@@ -69,7 +69,7 @@
         <!-- Volunteers & Donations Card -->
         <a href="{{ url_for('admin_volunteers') }}" class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-emerald-300 transition flex flex-col justify-between">
             <div class="flex items-center justify-between">
-                <span class="text-sm font-semibold text-slate-700">Active Volunteers</span>
+                <span class="text-sm font-semibold text-slate-700">Active Order Coordinators</span>
                 <span class="w-8 h-8 rounded-full border border-slate-200 text-slate-600 flex items-center justify-center text-sm">&nearr;</span>
             </div>
             <div class="mt-4">
@@ -168,7 +168,7 @@
         <!-- Volunteer Leaderboard (Team Collaboration style) -->
         <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
             <div class="flex items-center justify-between mb-4">
-                <h2 class="text-base font-bold text-slate-900">Volunteer Leaderboard</h2>
+                <h2 class="text-base font-bold text-slate-900">Order Coordinator Leaderboard</h2>
                 <a href="{{ url_for('admin_volunteers') }}" class="px-3 py-1 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">
                     Manage
                 </a>
@@ -190,7 +190,7 @@
                     </span>
                 </div>
                 {% else %}
-                <p class="text-xs text-slate-400 text-center py-4">No volunteers registered yet.</p>
+                <p class="text-xs text-slate-400 text-center py-4">No order coordinators registered yet.</p>
                 {% endfor %}
             </div>
         </div>

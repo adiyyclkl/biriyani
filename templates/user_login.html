@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Volunteer Login — {{ site_settings.event_name }}</title>
+    <title>Order Coordinator Login — {{ site_settings.event_name }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
     <style>
@@ -38,7 +38,7 @@
             <div class="absolute -left-10 -bottom-10 w-36 h-36 rounded-full bg-[#d8b863] opacity-90"></div>
             <div class="absolute -right-8 -bottom-12 w-40 h-32 rounded-full bg-[#62c28e] opacity-90 rotate-12"></div>
             <h1 class="relative z-10 text-2xl font-extrabold text-white tracking-tight leading-snug">
-                Volunteer<br>Sign in
+                Order Coordinator<br>Sign in
             </h1>
         </div>
 
@@ -72,7 +72,7 @@
 
             <div class="text-center space-y-2 pt-1">
                 <p class="text-[11px] text-slate-400 leading-relaxed">
-                    Only volunteers added by the Admin can log in to {{ site_settings.event_name }}.
+                    Only order coordinators added by the Admin can log in to {{ site_settings.event_name }}.
                 </p>
                 <div class="flex items-center justify-center gap-4 text-xs font-semibold text-slate-700">
                     <a href="{{ url_for('index') }}" class="underline underline-offset-2 hover:text-slate-950">Back to Home</a>

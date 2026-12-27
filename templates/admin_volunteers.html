@@ -1,13 +1,13 @@
 {% extends "base_admin.html" %}
 
-{% block title %}Volunteers Management — Admin Panel{% endblock %}
+{% block title %}Order Coordinators Management — Admin Panel{% endblock %}
 
 {% block content %}
 <div class="space-y-5">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Volunteers &amp; Leaderboard</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Track packet collection per student volunteer and manage account access.</p>
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Order Coordinators &amp; Leaderboard</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Track packet collection per student order coordinator and manage account access.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
             <a href="{{ url_for('admin_volunteers_export_excel', section=section_filter, q=q) }}"
@@ -24,7 +24,7 @@
             </button>
             <button type="button" onclick="openModal('addVolunteerModal')"
                 class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition shadow-xs">
-                + Add Volunteer
+                + Add Order Coordinator
             </button>
         </div>
     </div>
@@ -62,7 +62,7 @@
                 <thead>
                     <tr class="bg-[#F8FAFC] border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">
                         <th class="px-3 py-3">Rank</th>
-                        <th class="px-3 py-3">Volunteer</th>
+                        <th class="px-3 py-3">Order Coordinator</th>
                         <th class="px-3 py-3">Section</th>
                         <th class="px-3 py-3">Batch / Place</th>
                         <th class="px-3 py-3">Orders</th>
@@ -201,7 +201,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="11" class="px-4 py-10 text-center text-sm text-slate-400">No volunteers registered yet.</td>
+                        <td colspan="11" class="px-4 py-10 text-center text-sm text-slate-400">No order coordinators registered yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -213,7 +213,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/90 px-4 py-3 text-xs">
         <span class="text-slate-500">
             Page <strong class="text-slate-900">{{ page }}</strong> of <strong class="text-slate-900">{{ total_pages }}</strong>
-            &middot; {{ total_count }} volunteers
+            &middot; {{ total_count }} order coordinators
         </span>
         <div class="flex items-center gap-2">
             {% if page > 1 %}
@@ -233,10 +233,10 @@
 <div id="importVolunteersExcelModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
         <div class="flex items-center justify-between">
-            <h3 class="text-lg font-bold text-slate-900">Import Volunteers from Excel</h3>
+            <h3 class="text-lg font-bold text-slate-900">Import Order Coordinators from Excel</h3>
             <button type="button" onclick="closeModal('importVolunteersExcelModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
         </div>
-        <p class="text-xs text-slate-500">Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file with volunteer details &amp; sections (Students, Madad, Supporters).</p>
+        <p class="text-xs text-slate-500">Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file with order coordinator details &amp; sections (Students, Madad, Supporters).</p>
         <a href="{{ url_for('admin_volunteers_sample_excel') }}"
            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100">
             &darr; Download Sample Excel (.xlsx)
@@ -257,8 +257,8 @@
     <div class="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] flex flex-col">
         <div class="flex items-center justify-between">
             <div>
-                <h3 class="text-lg font-bold text-slate-900">Bulk Add Volunteers</h3>
-                <p class="text-xs text-slate-500">Create multiple volunteer username/password accounts at once. Blank rows are skipped.</p>
+                <h3 class="text-lg font-bold text-slate-900">Bulk Add Order Coordinators</h3>
+                <p class="text-xs text-slate-500">Create multiple order coordinator username/password accounts at once. Blank rows are skipped.</p>
             </div>
             <button type="button" onclick="closeModal('bulkAddVolunteerModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
         </div>
@@ -314,7 +314,7 @@
                 </button>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="closeModal('bulkAddVolunteerModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
-                    <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Create All Volunteers</button>
+                    <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Create All Order Coordinators</button>
                 </div>
             </div>
         </form>
@@ -325,7 +325,7 @@
 <div id="addVolunteerModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
         <div class="flex items-center justify-between">
-            <h3 class="text-lg font-bold text-slate-900">Add Volunteer Account</h3>
+            <h3 class="text-lg font-bold text-slate-900">Add Order Coordinator Account</h3>
             <button type="button" onclick="closeModal('addVolunteerModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
         </div>
         <form action="{{ url_for('admin_add_volunteer') }}" method="POST" class="space-y-3.5">
@@ -373,7 +373,7 @@
             </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="closeModal('addVolunteerModal')" class="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold">Cancel</button>
-                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Create Volunteer</button>
+                <button type="submit" class="px-5 py-2 rounded-full forest-gradient text-white text-sm font-semibold">Create Order Coordinator</button>
             </div>
         </form>
     </div>
@@ -409,7 +409,7 @@
 <div id="editVolunteerModal" data-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
         <div class="flex items-center justify-between">
-            <h3 class="text-lg font-bold text-slate-900">Edit Volunteer</h3>
+            <h3 class="text-lg font-bold text-slate-900">Edit Order Coordinator</h3>
             <button type="button" onclick="closeModal('editVolunteerModal')" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
         </div>
         <form id="editVolunteerForm" method="POST" class="space-y-3.5">
@@ -459,7 +459,7 @@
 {% block scripts %}
 <script>
 function openEditVolunteerModal(userId, name, username, section, department, phone) {
-    document.getElementById('editVolunteerForm').action = `/admin/volunteers/${userId}/edit`;
+    document.getElementById('editVolunteerForm').action = `/admin/order coordinators/${userId}/edit`;
     document.getElementById('ev_name').value = name || '';
     document.getElementById('ev_username').value = username || '';
     document.getElementById('ev_password').value = '';
@@ -469,7 +469,7 @@ function openEditVolunteerModal(userId, name, username, section, department, pho
     openModal('editVolunteerModal');
 }
 function openEditPacketsGivenModal(userId, name, givenPkts, totalPkts) {
-    document.getElementById('editPacketsGivenForm').action = `/admin/volunteers/${userId}/packets-given`;
+    document.getElementById('editPacketsGivenForm').action = `/admin/order coordinators/${userId}/packets-given`;
     document.getElementById('pktsModalVolName').textContent = name;
     document.getElementById('pktsModalTotal').textContent = totalPkts;
     document.getElementById('pktsModalInput').value = givenPkts;

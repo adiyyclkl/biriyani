@@ -19,6 +19,10 @@
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 transition">
                 Export PDF
             </a>
+            <button type="button" onclick="shareFilteredOrdersPdf('{{ url_for('admin_orders_export_pdf', **filters) }}', '{{ filters.phone }}')"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#16a34a] text-white text-xs font-semibold hover:bg-[#15803d] transition shadow-xs">
+                {% if filters.phone %}Share PDF to {{ filters.phone }}{% else %}Share PDF (WhatsApp){% endif %}
+            </button>
             <a href="{{ url_for('admin_orders_packing_list_pdf', delivery_status=filters.delivery_status) }}"
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition">
                 Packing List PDF
@@ -82,7 +86,7 @@
         </select>
 
         <select name="volunteer_id" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
-            <option value="">All Volunteers</option>
+            <option value="">All Order Coordinators</option>
             <option value="admin" {% if filters.volunteer_id == 'admin' %}selected{% endif %}>Direct / Admin</option>
             {% for v in volunteers %}
             <option value="{{ v.id }}" {% if filters.volunteer_id == v.id|string %}selected{% endif %}>{{ v.name }}</option>
@@ -162,7 +166,7 @@
                         </th>
                         <th class="px-4 py-3">#</th>
                         <th class="px-4 py-3">Customer</th>
-                        <th class="px-4 py-3">Volunteer</th>
+                        <th class="px-4 py-3">Order Coordinator</th>
                         <th class="px-4 py-3">Place</th>
                         <th class="px-4 py-3">Packets</th>
                         <th class="px-4 py-3">Amount</th>
@@ -312,7 +316,7 @@
                             <th class="px-3 py-2.5">Phone *</th>
                             <th class="px-3 py-2.5 w-20">Qty *</th>
                             <th class="px-3 py-2.5">Place *</th>
-                            <th class="px-3 py-2.5 w-32">Volunteer</th>
+                            <th class="px-3 py-2.5 w-32">Order Coordinator</th>
                             <th class="px-3 py-2.5 w-24">Payment</th>
                             <th class="px-3 py-2.5 w-24">Method</th>
                             <th class="px-3 py-2.5">C/O (Opt)</th>
@@ -393,7 +397,7 @@
                     <input type="number" name="quantity" min="1" value="1" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Volunteer</label>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Order Coordinator</label>
                     <select name="volunteer_id" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
                         <option value="admin">Direct / Admin</option>
                         {% for v in volunteers %}
@@ -482,7 +486,7 @@
                     <input type="number" name="quantity" id="ea_qty" min="1" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Volunteer</label>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Order Coordinator</label>
                     <select name="volunteer_id" id="ea_vol" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
                         <option value="admin">Direct / Admin</option>
                         {% for v in volunteers %}
@@ -619,6 +623,42 @@ function addMoreBulkAdminRows(count) {
         });
         tbody.appendChild(clone);
     }
+}
+
+async function shareFilteredOrdersPdf(pdfUrl, filteredPhone) {
+    let digits = String(filteredPhone || '').replace(/\D/g, '');
+    if (digits.length !== 10) {
+        const entered = prompt('Enter 10-digit WhatsApp phone number to share PDF:');
+        if (!entered) return;
+        digits = entered.replace(/\D/g, '');
+        if (digits.length !== 10) {
+            alert('Please enter a valid 10-digit phone number.');
+            return;
+        }
+    }
+    const waText = `Biriyani Challenge Orders Report (${digits})`;
+    const fileName = `orders_${digits}.pdf`;
+    try {
+        const res = await fetch(pdfUrl);
+        if (!res.ok) throw new Error('PDF fetch failed');
+        const blob = await res.blob();
+        const file = new File([blob], fileName, { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: 'Orders Report', text: waText });
+            return;
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (e) {
+        if (e && e.name === 'AbortError') return;
+    }
+    window.open(`https://wa.me/91${digits}?text=${encodeURIComponent(waText)}`, '_blank', 'noopener');
 }
 </script>
 {% endblock %}

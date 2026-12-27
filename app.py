@@ -763,6 +763,11 @@ def user_add_order():
         payment_method = "Cash"
 
     conn = get_db()
+    if not care_of:
+        coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+        if coord:
+            care_of = (coord["name"] or "").strip()
+            care_of_phone = normalize_phone_10(coord["phone"] or "")
     settings = get_settings(conn)
     total_amount = quantity * float(settings["packet_price"])
     order_code = generate_unique_order_code(conn)
@@ -847,6 +852,11 @@ def user_edit_order(order_id):
 
 
     settings = get_settings(conn)
+    if not care_of:
+        coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+        if coord:
+            care_of = (coord["name"] or "").strip()
+            care_of_phone = normalize_phone_10(coord["phone"] or "")
     total_amount = quantity * float(settings["packet_price"])
 
     conn.execute(
@@ -1245,9 +1255,9 @@ def _build_orders_query(args):
         like_q = f"%{q}%"
         params.extend([like_q, like_q, like_q, like_q, like_q, like_q])
     if phone:
-        query += " AND (o.phone LIKE ? OR COALESCE(o.care_of_phone, '') LIKE ?)"
+        query += " AND (o.phone LIKE ? OR COALESCE(o.care_of_phone, '') LIKE ? OR COALESCE(u.phone, '') LIKE ?)"
         like_p = f"%{phone}%"
-        params.extend([like_p, like_p])
+        params.extend([like_p, like_p, like_p])
     if volunteer_id:
         if volunteer_id == "admin":
             query += " AND o.volunteer_id IS NULL"
@@ -1392,6 +1402,11 @@ def admin_add_order():
         volunteer_id = None
 
     conn = get_db()
+    if volunteer_id and not care_of:
+        coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (volunteer_id,)).fetchone()
+        if coord:
+            care_of = (coord["name"] or "").strip()
+            care_of_phone = normalize_phone_10(coord["phone"] or "")
     settings = get_settings(conn)
     total_amount = quantity * float(settings["packet_price"])
     order_code = generate_unique_order_code(conn)
@@ -1460,6 +1475,11 @@ def admin_edit_order(order_id):
         volunteer_id = None
 
     conn = get_db()
+    if volunteer_id and not care_of:
+        coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (volunteer_id,)).fetchone()
+        if coord:
+            care_of = (coord["name"] or "").strip()
+            care_of_phone = normalize_phone_10(coord["phone"] or "")
     settings = get_settings(conn)
     total_amount = quantity * float(settings["packet_price"])
 

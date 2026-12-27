@@ -29,11 +29,11 @@
                 </a>
                 {% if session.get('user_id') %}
                 <a href="{{ url_for('user_dashboard') }}" class="px-3.5 py-2 rounded-full text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition shadow-sm">
-                    Volunteer Portal
+                    Order Coordinator Portal
                 </a>
                 {% else %}
                 <a href="{{ url_for('user_login') }}" class="px-3.5 py-2 rounded-full text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition shadow-sm">
-                    Volunteer Login
+                    Order Coordinator Login
                 </a>
                 {% endif %}
                 <a href="{{ url_for('admin_dashboard') if session.get('is_admin') else url_for('admin_login') }}"
@@ -70,7 +70,7 @@
         <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
             <p>&copy; {{ current_year }} {{ site_settings.event_name }}. Built for campus community impact.</p>
             <div class="flex items-center gap-4">
-                <a href="{{ url_for('user_login') }}" class="hover:text-emerald-700 font-medium">Volunteer Login</a>
+                <a href="{{ url_for('user_login') }}" class="hover:text-emerald-700 font-medium">Order Coordinator Login</a>
                 <a href="{{ url_for('admin_login') }}" class="hover:text-emerald-700 font-medium">Admin Panel</a>
             </div>
         </div>

@@ -39,7 +39,7 @@
         <header class="flex items-center justify-between gap-3">
             <div>
                 <p class="text-xs font-semibold text-slate-500">Hey, {{ user.name }} &#128075;</p>
-                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-0.5">Volunteer Hub</h1>
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-0.5">Order Coordinator Hub</h1>
                 <p class="text-xs text-slate-400">
                     {{ user.section or 'Students' }}{% if user.department %} &middot; {{ 'Place:' if user.section == 'Supporters' else 'Batch:' }} {{ user.department }}{% endif %}
                 </p>
