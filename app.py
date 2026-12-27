@@ -54,6 +54,12 @@ def normalize_phone_10(raw: str) -> str:
     return digits if len(digits) == 10 else ""
 
 
+def _coordinator_phone_10(raw: str) -> str:
+    """Extract last 10 digits from a coordinator's stored phone (handles +91/spaces)."""
+    digits = "".join(ch for ch in (raw or "").strip() if ch.isdigit())
+    return digits[-10:] if len(digits) >= 10 else ""
+
+
 def normalize_donation_section(val: str) -> str:
     val = (val or "").strip().title()
     return val if val in DONATION_SECTIONS else "Public"
@@ -808,7 +814,7 @@ def user_add_order():
         coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (session["user_id"],)).fetchone()
         if coord:
             care_of = (coord["name"] or "").strip()
-            care_of_phone = normalize_phone_10(coord["phone"] or "")
+            care_of_phone = _coordinator_phone_10(coord["phone"] or "")
     settings = get_settings(conn)
     total_amount = quantity * float(settings["packet_price"])
     order_code = generate_unique_order_code(conn)
@@ -897,7 +903,7 @@ def user_edit_order(order_id):
         coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (session["user_id"],)).fetchone()
         if coord:
             care_of = (coord["name"] or "").strip()
-            care_of_phone = normalize_phone_10(coord["phone"] or "")
+            care_of_phone = _coordinator_phone_10(coord["phone"] or "")
     total_amount = quantity * float(settings["packet_price"])
 
     conn.execute(
@@ -967,19 +973,26 @@ def user_bulk_add_orders():
     conn = get_db()
     settings = get_settings(conn)
     packet_price = float(settings["packet_price"])
+    coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+    coord_name = (coord["name"] or "").strip() if coord else ""
+    coord_phone = _coordinator_phone_10(coord["phone"] or "") if coord else ""
 
     added_count = 0
     total_packets = 0
     for idx in range(len(names)):
         c_name = (names[idx] or "").strip()
-        c_phone = (phones[idx] if idx < len(phones) else "").strip()
+        c_phone = normalize_phone_10(phones[idx] if idx < len(phones) else "")
         c_place = (places[idx] if idx < len(places) else "").strip()
         c_care_of = (care_ofs[idx] if idx < len(care_ofs) else "").strip()
+        c_co_phone = ""
+        if not c_care_of:
+            c_care_of = coord_name
+            c_co_phone = coord_phone
         c_notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
         p_status = p_statuses[idx] if idx < len(p_statuses) else "Pending"
         p_method = p_methods[idx] if idx < len(p_methods) else "Cash"
 
-        if not c_name and not c_phone and not c_place:
+        if not c_name and not (phones[idx] if idx < len(phones) else "").strip() and not c_place:
             continue
 
         try:
@@ -998,8 +1011,8 @@ def user_bulk_add_orders():
         order_code = generate_unique_order_code(conn)
         conn.execute(
             """
-            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, care_of, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, care_of, care_of_phone, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 order_code,
@@ -1012,6 +1025,7 @@ def user_bulk_add_orders():
                 p_status,
                 p_method,
                 c_care_of,
+                c_co_phone,
                 c_notes,
             ),
         )
@@ -1447,7 +1461,7 @@ def admin_add_order():
         coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (volunteer_id,)).fetchone()
         if coord:
             care_of = (coord["name"] or "").strip()
-            care_of_phone = normalize_phone_10(coord["phone"] or "")
+            care_of_phone = _coordinator_phone_10(coord["phone"] or "")
     settings = get_settings(conn)
     total_amount = quantity * float(settings["packet_price"])
     order_code = generate_unique_order_code(conn)
@@ -1520,7 +1534,7 @@ def admin_edit_order(order_id):
         coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (volunteer_id,)).fetchone()
         if coord:
             care_of = (coord["name"] or "").strip()
-            care_of_phone = normalize_phone_10(coord["phone"] or "")
+            care_of_phone = _coordinator_phone_10(coord["phone"] or "")
     settings = get_settings(conn)
     total_amount = quantity * float(settings["packet_price"])
 
