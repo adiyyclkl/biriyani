@@ -3214,6 +3214,32 @@ def api_last_order_number():
     return jsonify({"last_number": last_num}), 200
 
 
+@app.route("/api/coordinators", methods=["GET"])
+def api_list_coordinators():
+    """Return active Order Coordinators for the Order Collector admin dropdown."""
+    api_key = request.headers.get("X-API-KEY", "")
+    expected_key = os.getenv("SYNC_API_KEY") or os.getenv("WHATSAPP_API_KEY", WHATSAPP_API_KEY)
+    if not expected_key or not secrets.compare_digest(api_key, expected_key):
+        return jsonify({"error": "Unauthorized"}), 401
+
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, COALESCE(username, '') AS username, COALESCE(phone, '') AS phone, section FROM users WHERE is_active = 1 ORDER BY name ASC"
+    ).fetchall()
+    conn.close()
+    coordinators = [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "username": r["username"],
+            "phone": r["phone"],
+            "section": r["section"],
+        }
+        for r in rows
+    ]
+    return jsonify({"coordinators": coordinators}), 200
+
+
 @app.route("/api/whatsapp-order", methods=["POST"])
 def receive_whatsapp_order():
     api_key = request.headers.get("X-API-KEY", "")
