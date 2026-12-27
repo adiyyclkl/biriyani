@@ -48,6 +48,12 @@ def normalize_section(val: str) -> str:
     return val if val in VOLUNTEER_SECTIONS else "Students"
 
 
+def normalize_phone_10(raw: str) -> str:
+    """Return 10-digit phone string if valid, else empty string."""
+    digits = "".join(ch for ch in (raw or "").strip() if ch.isdigit())
+    return digits if len(digits) == 10 else ""
+
+
 def normalize_donation_section(val: str) -> str:
     val = (val or "").strip().title()
     return val if val in DONATION_SECTIONS else "Public"
@@ -723,11 +729,13 @@ def user_order_success():
 @volunteer_required
 def user_add_order():
     customer_name = (request.form.get("customer_name") or "").strip()
-    phone = (request.form.get("phone") or "").strip()
+    phone = normalize_phone_10(request.form.get("phone") or "")
     place = (request.form.get("place") or "").strip()
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
     care_of = (request.form.get("care_of") or "").strip()
+    raw_co_phone = (request.form.get("care_of_phone") or "").strip()
+    care_of_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -735,8 +743,17 @@ def user_add_order():
     except ValueError:
         quantity = 0
 
-    if not customer_name or not phone or not place or quantity <= 0:
-        flash("Please fill in Customer Name, Phone, Place, and a valid Quantity (> 0).", "error")
+    if not phone:
+        flash("Phone Number must be exactly 10 digits.", "error")
+        return redirect(url_for("user_dashboard"))
+    if care_of and not care_of_phone:
+        flash("C/O Phone Number (10 digits) is required when C/O is entered.", "error")
+        return redirect(url_for("user_dashboard"))
+    if raw_co_phone and not care_of_phone:
+        flash("C/O Phone Number must be exactly 10 digits.", "error")
+        return redirect(url_for("user_dashboard"))
+    if not customer_name or not place or quantity <= 0:
+        flash("Please fill in Customer Name, 10-digit Phone, Place, and a valid Quantity (> 0).", "error")
         return redirect(url_for("user_dashboard"))
 
 
@@ -752,8 +769,8 @@ def user_add_order():
 
     conn.execute(
         """
-        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, care_of, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, care_of, care_of_phone, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             order_code,
@@ -766,6 +783,7 @@ def user_add_order():
             payment_status,
             payment_method,
             care_of,
+            care_of_phone,
             notes,
         ),
     )
@@ -789,11 +807,13 @@ def user_add_order():
 @volunteer_required
 def user_edit_order(order_id):
     customer_name = (request.form.get("customer_name") or "").strip()
-    phone = (request.form.get("phone") or "").strip()
+    phone = normalize_phone_10(request.form.get("phone") or "")
     place = (request.form.get("place") or "").strip()
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
     care_of = (request.form.get("care_of") or "").strip()
+    raw_co_phone = (request.form.get("care_of_phone") or "").strip()
+    care_of_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -801,7 +821,16 @@ def user_edit_order(order_id):
     except ValueError:
         quantity = 0
 
-    if not customer_name or not phone or not place or quantity <= 0:
+    if not phone:
+        flash("Phone Number must be exactly 10 digits.", "error")
+        return redirect(url_for("user_dashboard"))
+    if care_of and not care_of_phone:
+        flash("C/O Phone Number (10 digits) is required when C/O is entered.", "error")
+        return redirect(url_for("user_dashboard"))
+    if raw_co_phone and not care_of_phone:
+        flash("C/O Phone Number must be exactly 10 digits.", "error")
+        return redirect(url_for("user_dashboard"))
+    if not customer_name or not place or quantity <= 0:
         flash("Invalid order details provided.", "error")
         return redirect(url_for("user_dashboard"))
 
@@ -824,7 +853,7 @@ def user_edit_order(order_id):
         """
         UPDATE orders
         SET customer_name = ?, phone = ?, quantity = ?, total_amount = ?, place = ?,
-            payment_status = ?, payment_method = ?, care_of = ?, notes = ?
+            payment_status = ?, payment_method = ?, care_of = ?, care_of_phone = ?, notes = ?
         WHERE id = ? AND volunteer_id = ?
         """,
         (
@@ -836,6 +865,7 @@ def user_edit_order(order_id):
             payment_status if payment_status in ("Paid", "Pending") else "Pending",
             payment_method if payment_method in ("Cash", "UPI") else "Cash",
             care_of,
+            care_of_phone,
             notes,
             order_id,
             session["user_id"],
@@ -1192,6 +1222,7 @@ def admin_dashboard():
 # ---------------------------------------------------------------------------
 def _build_orders_query(args):
     q = (args.get("q") or "").strip()
+    phone = (args.get("phone") or "").strip()
     volunteer_id = (args.get("volunteer_id") or "").strip()
     volunteer_section = (args.get("volunteer_section") or "").strip()
     payment_status = (args.get("payment_status") or "").strip()
@@ -1213,6 +1244,10 @@ def _build_orders_query(args):
         query += " AND (o.customer_name LIKE ? OR o.phone LIKE ? OR o.place LIKE ? OR u.name LIKE ? OR o.order_code LIKE ? OR o.care_of LIKE ?)"
         like_q = f"%{q}%"
         params.extend([like_q, like_q, like_q, like_q, like_q, like_q])
+    if phone:
+        query += " AND (o.phone LIKE ? OR COALESCE(o.care_of_phone, '') LIKE ?)"
+        like_p = f"%{phone}%"
+        params.extend([like_p, like_p])
     if volunteer_id:
         if volunteer_id == "admin":
             query += " AND o.volunteer_id IS NULL"
@@ -1241,6 +1276,7 @@ def _build_orders_query(args):
     query += " ORDER BY o.id DESC"
     return query, params, {
         "q": q,
+        "phone": phone,
         "volunteer_id": volunteer_id,
         "volunteer_section": volunteer_section,
         "payment_status": payment_status,
@@ -1323,13 +1359,15 @@ def admin_orders():
 @admin_required
 def admin_add_order():
     customer_name = (request.form.get("customer_name") or "").strip()
-    phone = (request.form.get("phone") or "").strip()
+    phone = normalize_phone_10(request.form.get("phone") or "")
     place = (request.form.get("place") or "").strip()
     volunteer_id = request.form.get("volunteer_id") or None
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
     delivery_status = request.form.get("delivery_status", "Pending")
     care_of = (request.form.get("care_of") or "").strip()
+    raw_co_phone = (request.form.get("care_of_phone") or "").strip()
+    care_of_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -1337,8 +1375,17 @@ def admin_add_order():
     except ValueError:
         quantity = 0
 
-    if not customer_name or not phone or not place or quantity <= 0:
-        flash("Customer Name, Phone, Place, and valid Quantity (> 0) are required.", "error")
+    if not phone:
+        flash("Phone Number must be exactly 10 digits.", "error")
+        return redirect(url_for("admin_orders"))
+    if care_of and not care_of_phone:
+        flash("C/O Phone Number (10 digits) is required when C/O is entered.", "error")
+        return redirect(url_for("admin_orders"))
+    if raw_co_phone and not care_of_phone:
+        flash("C/O Phone Number must be exactly 10 digits.", "error")
+        return redirect(url_for("admin_orders"))
+    if not customer_name or not place or quantity <= 0:
+        flash("Customer Name, 10-digit Phone, Place, and valid Quantity (> 0) are required.", "error")
         return redirect(url_for("admin_orders"))
 
     if volunteer_id == "" or volunteer_id == "admin":
@@ -1351,8 +1398,8 @@ def admin_add_order():
 
     conn.execute(
         """
-        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, care_of, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, delivery_status, care_of, care_of_phone, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             order_code,
@@ -1366,6 +1413,7 @@ def admin_add_order():
             payment_method if payment_method in ("Cash", "UPI") else "Cash",
             delivery_status if delivery_status in ("Pending", "Delivered") else "Pending",
             care_of,
+            care_of_phone,
             notes,
         ),
     )
@@ -1379,13 +1427,15 @@ def admin_add_order():
 @admin_required
 def admin_edit_order(order_id):
     customer_name = (request.form.get("customer_name") or "").strip()
-    phone = (request.form.get("phone") or "").strip()
+    phone = normalize_phone_10(request.form.get("phone") or "")
     place = (request.form.get("place") or "").strip()
     volunteer_id = request.form.get("volunteer_id") or None
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
     delivery_status = request.form.get("delivery_status", "Pending")
     care_of = (request.form.get("care_of") or "").strip()
+    raw_co_phone = (request.form.get("care_of_phone") or "").strip()
+    care_of_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
     notes = (request.form.get("notes") or "").strip()
 
     try:
@@ -1393,7 +1443,16 @@ def admin_edit_order(order_id):
     except ValueError:
         quantity = 0
 
-    if not customer_name or not phone or not place or quantity <= 0:
+    if not phone:
+        flash("Phone Number must be exactly 10 digits.", "error")
+        return redirect(url_for("admin_orders"))
+    if care_of and not care_of_phone:
+        flash("C/O Phone Number (10 digits) is required when C/O is entered.", "error")
+        return redirect(url_for("admin_orders"))
+    if raw_co_phone and not care_of_phone:
+        flash("C/O Phone Number must be exactly 10 digits.", "error")
+        return redirect(url_for("admin_orders"))
+    if not customer_name or not place or quantity <= 0:
         flash("Please provide valid order fields.", "error")
         return redirect(url_for("admin_orders"))
 
@@ -1408,7 +1467,7 @@ def admin_edit_order(order_id):
         """
         UPDATE orders
         SET volunteer_id = ?, customer_name = ?, phone = ?, quantity = ?, total_amount = ?,
-            place = ?, payment_status = ?, payment_method = ?, delivery_status = ?, care_of = ?, notes = ?
+            place = ?, payment_status = ?, payment_method = ?, delivery_status = ?, care_of = ?, care_of_phone = ?, notes = ?
         WHERE id = ?
         """,
         (
@@ -1422,6 +1481,7 @@ def admin_edit_order(order_id):
             payment_method if payment_method in ("Cash", "UPI") else "Cash",
             delivery_status if delivery_status in ("Pending", "Delivered") else "Pending",
             care_of,
+            care_of_phone,
             notes,
             order_id,
         ),
@@ -3178,6 +3238,7 @@ def api_sync_orders():
             d_status = str(item.get("delivery_status") or "Pending").strip().title()
             d_status = d_status if d_status in ("Delivered", "Pending") else "Pending"
             care_of = str(item.get("care_of") or "").strip()
+            care_of_phone = str(item.get("care_of_phone") or "").strip()
             notes = str(item.get("notes") or "").strip()
 
             vol_uname = str(item.get("volunteer_username") or "").strip().lower()
@@ -3187,7 +3248,7 @@ def api_sync_orders():
             candidate_codes.append(order_code)
             rows_to_insert.append((
                 order_code, vol_id, customer_name, phone, qty, total_amount,
-                place, care_of, p_status, p_method, d_status, notes,
+                place, care_of, care_of_phone, p_status, p_method, d_status, notes,
             ))
 
         if not rows_to_insert:
@@ -3208,7 +3269,7 @@ def api_sync_orders():
             psycopg2.extras.execute_values(
                 cur,
                 """
-                INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, payment_status, payment_method, delivery_status, notes)
+                INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, care_of_phone, payment_status, payment_method, delivery_status, notes)
                 VALUES %s
                 ON CONFLICT (order_code) DO NOTHING
                 """,
@@ -3218,8 +3279,8 @@ def api_sync_orders():
         else:
             conn.executemany(
                 """
-                INSERT OR IGNORE INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, payment_status, payment_method, delivery_status, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR IGNORE INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, care_of_phone, payment_status, payment_method, delivery_status, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 rows_to_insert,
             )

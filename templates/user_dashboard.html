@@ -217,7 +217,7 @@
                             Track
                         </a>
                         <button type="button"
-                            onclick='openEditUserOrder({{ o.id }}, {{ o.customer_name|tojson }}, {{ o.phone|tojson }}, {{ o.quantity }}, {{ o.place|tojson }}, {{ o.payment_status|tojson }}, {{ o.payment_method|tojson }}, {{ (o.notes or "")|tojson }}, {{ (o.care_of or "")|tojson }})'
+                            onclick='openEditUserOrder({{ o.id }}, {{ o.customer_name|tojson }}, {{ o.phone|tojson }}, {{ o.quantity }}, {{ o.place|tojson }}, {{ o.payment_status|tojson }}, {{ o.payment_method|tojson }}, {{ (o.notes or "")|tojson }}, {{ (o.care_of or "")|tojson }}, {{ (o.care_of_phone or "")|tojson }})'
                             class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
                             Edit
                         </button>
@@ -344,8 +344,9 @@
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Phone Number *</label>
-                        <input type="text" name="phone" required placeholder="98470..."
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Phone Number (10 digits) *</label>
+                        <input type="tel" name="phone" required maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric" placeholder="10-digit number"
+                            oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)"
                             class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6366f1]">
                     </div>
                     <div>
@@ -375,10 +376,20 @@
                         </select>
                     </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) — Optional</label>
-                    <input type="text" name="care_of" placeholder="Referred by / Care Of name"
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) — Optional</label>
+                        <input type="text" name="care_of" id="au_care_of" placeholder="Referred by / Care Of name"
+                            oninput="toggleUserCoPhoneReq('au_care_of', 'au_care_of_phone', 'au_co_phone_lbl')"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1" id="au_co_phone_lbl">C/O Phone (10 digits)</label>
+                        <input type="tel" name="care_of_phone" id="au_care_of_phone" maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                            placeholder="10-digit C/O phone"
+                            oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm">
+                    </div>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Notes (Optional)</label>
@@ -481,8 +492,10 @@
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
-                        <input type="text" name="phone" id="eu_phone" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Phone (10 digits)</label>
+                        <input type="tel" name="phone" id="eu_phone" required maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                            oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-600 mb-1">Packets</label>
@@ -509,9 +522,20 @@
                         </select>
                     </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) — Optional</label>
-                    <input type="text" name="care_of" id="eu_care_of" placeholder="Referred by / Care Of name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) — Optional</label>
+                        <input type="text" name="care_of" id="eu_care_of" placeholder="Referred by / Care Of name"
+                            oninput="toggleUserCoPhoneReq('eu_care_of', 'eu_care_of_phone', 'eu_co_phone_lbl')"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1" id="eu_co_phone_lbl">C/O Phone (10 digits)</label>
+                        <input type="tel" name="care_of_phone" id="eu_care_of_phone" maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                            placeholder="10-digit C/O phone"
+                            oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
+                    </div>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
@@ -644,7 +668,17 @@
         openModal('upiQrModal');
     }
 
-    function openEditUserOrder(id, name, phone, qty, place, pstatus, pmethod, notes, careOf) {
+    function toggleUserCoPhoneReq(coId, phoneId, lblId) {
+        const hasCo = (document.getElementById(coId).value || '').trim().length > 0;
+        const phoneEl = document.getElementById(phoneId);
+        const lblEl = document.getElementById(lblId);
+        phoneEl.required = hasCo;
+        if (lblEl) {
+            lblEl.textContent = hasCo ? 'C/O Phone (10 digits) *' : 'C/O Phone (10 digits)';
+        }
+    }
+
+    function openEditUserOrder(id, name, phone, qty, place, pstatus, pmethod, notes, careOf, careOfPhone) {
         document.getElementById('editUserOrderForm').action = `/user/orders/${id}/edit`;
         document.getElementById('eu_name').value = name;
         document.getElementById('eu_phone').value = phone;
@@ -653,6 +687,8 @@
         document.getElementById('eu_pstatus').value = pstatus;
         document.getElementById('eu_pmethod').value = pmethod;
         document.getElementById('eu_care_of').value = careOf || '';
+        document.getElementById('eu_care_of_phone').value = careOfPhone || '';
+        toggleUserCoPhoneReq('eu_care_of', 'eu_care_of_phone', 'eu_co_phone_lbl');
         document.getElementById('eu_notes').value = notes;
         openModal('editUserOrderModal');
     }
