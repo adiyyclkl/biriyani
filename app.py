@@ -219,8 +219,49 @@ def inject_globals():
 
 
 # ---------------------------------------------------------------------------
-# 1. Public Page
+# 1. Public Page & PWA Manifest / Service Worker
 # ---------------------------------------------------------------------------
+@app.route("/manifest.json")
+def pwa_manifest():
+    manifest = {
+        "name": "Malhar Biriyani Challenge",
+        "short_name": "Malhar Biriyani",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait",
+        "background_color": "#ffffff",
+        "theme_color": "#0f5132",
+        "icons": [
+            {"src": "/static/images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/static/images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ],
+    }
+    return Response(json.dumps(manifest), mimetype="application/manifest+json")
+
+
+@app.route("/sw.js")
+def pwa_service_worker():
+    sw_js = """
+const CACHE_NAME = 'malhar-biriyani-v1';
+const ASSETS = ['/static/images/icon-192.png', '/static/images/icon-512.png', '/static/images/apple-touch-icon.png'];
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(self.clients.claim());
+});
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+});
+""".strip()
+    resp = Response(sw_js, mimetype="application/javascript")
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.route("/")
 def index():
     conn = get_db()

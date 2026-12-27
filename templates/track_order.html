@@ -6,6 +6,13 @@
     <title>Order Details — {{ settings.event_name }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f5132">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Malhar Biriyani">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/images/apple-touch-icon.png">
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen flex justify-center sm:py-6 sm:px-4">
     <!-- Mobile-First App Shell (matching Order details reference) -->
@@ -200,5 +207,12 @@
             {% endif %}
         </main>
     </div>
+    <script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+    }
+    </script>
 </body>
 </html>

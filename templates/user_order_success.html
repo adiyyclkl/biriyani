@@ -47,6 +47,13 @@
             transition: max-height 0.75s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease 0.12s, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
         }
     </style>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f5132">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Malhar Biriyani">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/images/apple-touch-icon.png">
 </head>
 <body class="bg-white min-h-screen flex items-center justify-center p-6 antialiased">
 
@@ -325,6 +332,13 @@
             }
         } catch (e) {}
         window.open(waHref, '_blank', 'noopener');
+    }
+    </script>
+    <script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
     }
     </script>
 </body>

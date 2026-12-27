@@ -11,6 +11,13 @@
             background: linear-gradient(180deg, #5d8f4e 0%, #7aa86a 170px, #f4f5f6 340px, #f4f5f6 100%);
         }
     </style>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0f5132">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Malhar Biriyani">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/images/apple-touch-icon.png">
 </head>
 <body class="finova-sky text-slate-900 min-h-screen pb-28">
     <!-- Top Header -->
@@ -173,5 +180,12 @@
             Order Coordinator
         </a>
     </nav>
+    <script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+    }
+    </script>
 </body>
 </html>
