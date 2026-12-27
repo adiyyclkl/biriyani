@@ -132,7 +132,7 @@ def _init_postgres():
                 SELECT
                     EXISTS (
                         SELECT 1 FROM information_schema.columns
-                        WHERE table_name = 'orders' AND column_name = 'care_of'
+                        WHERE table_name = 'orders' AND column_name = 'care_of_phone'
                     ) AS has_col,
                     EXISTS (
                         SELECT 1 FROM pg_class
