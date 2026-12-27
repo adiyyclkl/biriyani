@@ -386,21 +386,17 @@
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) — Optional</label>
-                        <input type="text" name="care_of" id="au_care_of" placeholder=""
-                            oninput="toggleUserCoPhoneReq('au_care_of', 'au_care_of_phone', 'au_co_phone_lbl')"
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) *</label>
+                        <input type="text" name="care_of" id="au_care_of" required placeholder="C/O Name"
                             class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1" id="au_co_phone_lbl">C/O Phone (10 digits)</label>
-                        <input type="tel" name="care_of_phone" id="au_care_of_phone" maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
-                            placeholder=""
+                        <label class="block text-xs font-semibold text-slate-600 mb-1" id="au_co_phone_lbl">C/O Phone (10 digits) *</label>
+                        <input type="tel" name="care_of_phone" id="au_care_of_phone" required maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                            placeholder="10-digit C/O phone"
                             oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)"
                             class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm">
                     </div>
-                    <p class="sm:col-span-2 text-[11px] text-slate-400 -mt-1">
-                        Leave blank to save your own name &amp; number{% if user and user.phone %} ({{ user.phone }}){% endif %} as C/O.
-                    </p>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Notes (Optional)</label>
@@ -535,14 +531,13 @@
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) — Optional</label>
-                        <input type="text" name="care_of" id="eu_care_of" placeholder="Referred by / Care Of name"
-                            oninput="toggleUserCoPhoneReq('eu_care_of', 'eu_care_of_phone', 'eu_co_phone_lbl')"
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) *</label>
+                        <input type="text" name="care_of" id="eu_care_of" required placeholder="C/O Name"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1" id="eu_co_phone_lbl">C/O Phone (10 digits)</label>
-                        <input type="tel" name="care_of_phone" id="eu_care_of_phone" maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                        <label class="block text-xs font-semibold text-slate-600 mb-1" id="eu_co_phone_lbl">C/O Phone (10 digits) *</label>
+                        <input type="tel" name="care_of_phone" id="eu_care_of_phone" required maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
                             placeholder="10-digit C/O phone"
                             oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">

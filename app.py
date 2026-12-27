@@ -793,11 +793,8 @@ def user_add_order():
     if not phone:
         flash("Phone Number must be exactly 10 digits.", "error")
         return redirect(url_for("user_dashboard"))
-    if care_of and not care_of_phone:
-        flash("C/O Phone Number (10 digits) is required when C/O is entered.", "error")
-        return redirect(url_for("user_dashboard"))
-    if raw_co_phone and not care_of_phone:
-        flash("C/O Phone Number must be exactly 10 digits.", "error")
+    if not care_of or not care_of_phone:
+        flash("C/O Name and 10-digit C/O Phone Number are required.", "error")
         return redirect(url_for("user_dashboard"))
     if not customer_name or not place or quantity <= 0:
         flash("Please fill in Customer Name, 10-digit Phone, Place, and a valid Quantity (> 0).", "error")
@@ -876,11 +873,8 @@ def user_edit_order(order_id):
     if not phone:
         flash("Phone Number must be exactly 10 digits.", "error")
         return redirect(url_for("user_dashboard"))
-    if care_of and not care_of_phone:
-        flash("C/O Phone Number (10 digits) is required when C/O is entered.", "error")
-        return redirect(url_for("user_dashboard"))
-    if raw_co_phone and not care_of_phone:
-        flash("C/O Phone Number must be exactly 10 digits.", "error")
+    if not care_of or not care_of_phone:
+        flash("C/O Name and 10-digit C/O Phone Number are required.", "error")
         return redirect(url_for("user_dashboard"))
     if not customer_name or not place or quantity <= 0:
         flash("Invalid order details provided.", "error")
@@ -1455,6 +1449,9 @@ def admin_add_order():
 
     if volunteer_id == "" or volunteer_id == "admin":
         volunteer_id = None
+    if volunteer_id and (not care_of or not care_of_phone):
+        flash("C/O Name and 10-digit C/O Phone Number are required for Order Coordinator orders.", "error")
+        return redirect(url_for("admin_orders"))
 
     conn = get_db()
     if volunteer_id and not care_of:
@@ -1528,6 +1525,9 @@ def admin_edit_order(order_id):
 
     if volunteer_id == "" or volunteer_id == "admin":
         volunteer_id = None
+    if volunteer_id and (not care_of or not care_of_phone):
+        flash("C/O Name and 10-digit C/O Phone Number are required for Order Coordinator orders.", "error")
+        return redirect(url_for("admin_orders"))
 
     conn = get_db()
     if volunteer_id and not care_of:

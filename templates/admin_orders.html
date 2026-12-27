@@ -399,7 +399,7 @@
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Order Coordinator</label>
-                    <select name="volunteer_id" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                    <select name="volunteer_id" id="aa_vol" onchange="toggleAdminCoMandatory('aa_vol', 'aa_care_of', 'aa_care_of_phone', 'aa_co_lbl', 'aa_co_phone_lbl')" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
                         <option value="admin">Direct / Admin</option>
                         {% for v in volunteers %}
                         <option value="{{ v.id }}">{{ v.name }}</option>
@@ -436,7 +436,7 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) — Optional</label>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="aa_co_lbl">C/O (Care Of) — Optional</label>
                     <input type="text" name="care_of" id="aa_care_of" placeholder="Referred by / Care Of name"
                         oninput="toggleCareOfPhoneReq('aa_care_of', 'aa_care_of_phone', 'aa_co_phone_lbl')"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
@@ -488,7 +488,7 @@
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Order Coordinator</label>
-                    <select name="volunteer_id" id="ea_vol" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                    <select name="volunteer_id" id="ea_vol" onchange="toggleAdminCoMandatory('ea_vol', 'ea_care_of', 'ea_care_of_phone', 'ea_co_lbl', 'ea_co_phone_lbl')" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
                         <option value="admin">Direct / Admin</option>
                         {% for v in volunteers %}
                         <option value="{{ v.id }}">{{ v.name }}</option>
@@ -525,7 +525,7 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">C/O (Care Of) — Optional</label>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="ea_co_lbl">C/O (Care Of) — Optional</label>
                     <input type="text" name="care_of" id="ea_care_of" placeholder="Referred by / Care Of name"
                         oninput="toggleCareOfPhoneReq('ea_care_of', 'ea_care_of_phone', 'ea_co_phone_lbl')"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
@@ -555,6 +555,18 @@
 <script>
 if (window.location.hash === '#add') {
     openModal('addAdminOrderModal');
+}
+function toggleAdminCoMandatory(volId, coId, phoneId, coLblId, phoneLblId) {
+    const isCoord = document.getElementById(volId).value !== 'admin';
+    const coEl = document.getElementById(coId);
+    const coLbl = document.getElementById(coLblId);
+    coEl.required = isCoord;
+    if (coLbl) coLbl.textContent = isCoord ? 'C/O (Care Of) *' : 'C/O (Care Of) — Optional';
+    const phoneEl = document.getElementById(phoneId);
+    const phoneLbl = document.getElementById(phoneLblId);
+    const hasCo = isCoord || (coEl.value || '').trim().length > 0;
+    phoneEl.required = hasCo;
+    if (phoneLbl) phoneLbl.textContent = hasCo ? 'C/O Phone (10 digits) *' : 'C/O Phone (10 digits)';
 }
 function toggleCareOfPhoneReq(coId, phoneId, lblId) {
     const hasCo = (document.getElementById(coId).value || '').trim().length > 0;
