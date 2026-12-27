@@ -1310,9 +1310,9 @@ def _build_orders_query(args):
         like_q = f"%{q}%"
         params.extend([like_q, like_q, like_q, like_q, like_q, like_q])
     if phone:
-        query += " AND (o.phone LIKE ? OR COALESCE(o.care_of_phone, '') LIKE ? OR COALESCE(u.phone, '') LIKE ?)"
+        query += " AND (COALESCE(o.care_of_phone, '') LIKE ? OR (COALESCE(o.care_of_phone, '') = '' AND COALESCE(o.care_of, '') = '' AND COALESCE(u.phone, '') LIKE ?))"
         like_p = f"%{phone}%"
-        params.extend([like_p, like_p, like_p])
+        params.extend([like_p, like_p])
     if volunteer_id:
         if volunteer_id == "admin":
             query += " AND o.volunteer_id IS NULL"
