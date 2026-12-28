@@ -3429,27 +3429,36 @@ def api_sync_orders():
             ).fetchall()
         }
 
-        if is_postgres():
-            import psycopg2.extras
-            cur = conn._conn.cursor()
-            psycopg2.extras.execute_values(
-                cur,
-                """
-                INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, care_of_phone, payment_status, payment_method, delivery_status, notes)
-                VALUES %s
-                ON CONFLICT (order_code) DO NOTHING
-                """,
-                rows_to_insert,
-                page_size=200,
-            )
-        else:
-            conn.executemany(
-                """
-                INSERT OR IGNORE INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, care_of_phone, payment_status, payment_method, delivery_status, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                rows_to_insert,
-            )
+        seen_in_batch = set()
+        new_rows = []
+        for r in rows_to_insert:
+            code = r[0]
+            if code in existing_before or code in seen_in_batch:
+                continue
+            seen_in_batch.add(code)
+            new_rows.append(r)
+
+        if new_rows:
+            if is_postgres():
+                import psycopg2.extras
+                cur = conn._conn.cursor()
+                psycopg2.extras.execute_values(
+                    cur,
+                    """
+                    INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, care_of_phone, payment_status, payment_method, delivery_status, notes)
+                    VALUES %s
+                    """,
+                    new_rows,
+                    page_size=200,
+                )
+            else:
+                conn.executemany(
+                    """
+                    INSERT OR IGNORE INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, care_of, care_of_phone, payment_status, payment_method, delivery_status, notes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    new_rows,
+                )
 
         conn.commit()
 
