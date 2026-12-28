@@ -1,0 +1,91 @@
+{% extends "base_admin.html" %}
+
+{% block title %}System & Database Health — Admin Panel{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Web &amp; Database Health</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Live server, Neon PostgreSQL connection, storage, and latency status. Checked at {{ health.checked_at }}.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+            <a href="{{ url_for('health_json') }}" target="_blank"
+               class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition">
+                JSON (/health)
+            </a>
+            <a href="{{ url_for('admin_health') }}"
+               class="px-4 py-2 rounded-xl forest-gradient text-white text-xs font-semibold hover:opacity-95 transition">
+                Refresh Health
+            </a>
+        </div>
+    </div>
+
+    <!-- 3 Status Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Web Server Health -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Web Server</span>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">Online &check;</span>
+            </div>
+            <p class="text-2xl font-extrabold text-slate-900">{{ health.environment }}</p>
+            <div class="text-xs text-slate-500 space-y-1 pt-1 border-t border-slate-100">
+                <div class="flex justify-between"><span>Python:</span><strong class="text-slate-800">{{ health.python_version }}</strong></div>
+                <div class="flex justify-between"><span>Flask:</span><strong class="text-slate-800">{{ health.flask_version }}</strong></div>
+            </div>
+        </div>
+
+        <!-- Database Connection Health -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Database</span>
+                {% if health.db_ok %}
+                <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">Connected &check;</span>
+                {% else %}
+                <span class="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 text-xs font-bold">Error &times;</span>
+                {% endif %}
+            </div>
+            <p class="text-2xl font-extrabold text-slate-900">{{ health.db_engine }}</p>
+            <div class="text-xs text-slate-500 space-y-1 pt-1 border-t border-slate-100">
+                <div class="flex justify-between">
+                    <span>Ping Latency:</span>
+                    <strong class="{% if health.latency_ms < 250 %}text-emerald-700{% else %}text-amber-600{% endif %}">{{ health.latency_ms }} ms</strong>
+                </div>
+                {% if health.is_postgres %}
+                <div class="flex justify-between">
+                    <span>Connection Pooler:</span>
+                    <strong class="{% if health.pooler_active %}text-emerald-700{% else %}text-amber-600{% endif %}">
+                        {{ 'Pooler Active ✓' if health.pooler_active else 'Direct (Non-Pooler)' }}
+                    </strong>
+                </div>
+                {% endif %}
+            </div>
+            {% if health.db_error %}
+            <p class="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2">{{ health.db_error }}</p>
+            {% endif %}
+        </div>
+
+        <!-- Storage & Records -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Storage &amp; Rows</span>
+                <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+                    {% if health.db_limit_mb > 0 %}{{ health.db_size_mb }} / {{ health.db_limit_mb|int }} MB{% else %}{{ health.db_size_mb }} MB{% endif %}
+                </span>
+            </div>
+            <p class="text-2xl font-extrabold text-slate-900">{{ health.orders_count }} Orders</p>
+            {% if health.db_limit_mb > 0 %}
+            {% set pct = ((health.db_size_mb / health.db_limit_mb) * 100)|round(1) %}
+            <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full bg-emerald-600" style="width: {{ [pct, 100]|min }}%;"></div>
+            </div>
+            {% endif %}
+            <div class="text-xs text-slate-500 space-y-1 pt-1 border-t border-slate-100">
+                <div class="flex justify-between"><span>Registered Users / C/O:</span><strong class="text-slate-800">{{ health.users_count }}</strong></div>
+                <div class="flex justify-between"><span>DB Size Used:</span><strong class="text-slate-800">{{ health.db_size_mb }} MB</strong></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

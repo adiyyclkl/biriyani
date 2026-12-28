@@ -3073,6 +3073,71 @@ def admin_settings():
     return render_template("admin_settings.html", active_page="settings", settings=settings)
 
 
+def _collect_health_info():
+    import time
+    import platform
+    import flask
+    import database as db_mod
+
+    t0 = time.perf_counter()
+    db_ok = False
+    db_error = ""
+    db_size_mb = 0.0
+    orders_count = 0
+    users_count = 0
+    pg = is_postgres()
+    db_url = db_mod.get_database_url() if hasattr(db_mod, "get_database_url") else ""
+    pooler_active = ("-pooler." in db_url) if pg else False
+
+    try:
+        conn = get_db()
+        conn.execute("SELECT 1").fetchone()
+        orders_count = int((conn.execute("SELECT COUNT(*) AS cnt FROM orders").fetchone()["cnt"]) or 0)
+        users_count = int((conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"]) or 0)
+        if pg:
+            sz = conn.execute("SELECT pg_database_size(current_database()) AS sz").fetchone()
+            db_size_mb = round((float(sz["sz"] or 0)) / (1024 * 1024), 2)
+        else:
+            if os.path.exists(db_mod.DB_PATH):
+                db_size_mb = round(os.path.getsize(db_mod.DB_PATH) / (1024 * 1024), 3)
+        conn.close()
+        db_ok = True
+    except Exception as exc:
+        db_error = str(exc)
+
+    latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+    return {
+        "web_ok": True,
+        "db_ok": db_ok,
+        "db_error": db_error,
+        "db_engine": "Neon PostgreSQL" if pg else "SQLite",
+        "pooler_active": pooler_active,
+        "is_postgres": pg,
+        "latency_ms": latency_ms,
+        "db_size_mb": db_size_mb,
+        "db_limit_mb": 512.0 if pg else 0.0,
+        "orders_count": orders_count,
+        "users_count": users_count,
+        "environment": "Vercel" if os.getenv("VERCEL") else "Local",
+        "python_version": platform.python_version(),
+        "flask_version": flask.__version__,
+        "checked_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+@app.route("/health")
+def health_json():
+    info = _collect_health_info()
+    return jsonify(info), (200 if info["db_ok"] else 503)
+
+
+@app.route("/admin/health")
+@admin_required
+def admin_health():
+    info = _collect_health_info()
+    return render_template("admin_health.html", active_page="health", health=info)
+
+
 @app.route("/admin/settings/export-all-excel")
 @admin_required
 def admin_export_all_excel():

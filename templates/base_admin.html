@@ -127,6 +127,19 @@
                         <span>Settings</span>
                     </a>
 
+                    <a href="{{ url_for('admin_health') }}"
+                       class="relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition
+                       {% if active_page == 'health' %} bg-white text-slate-900 font-semibold shadow-xs border border-slate-200/70
+                       {% else %} text-slate-500 hover:text-slate-900 hover:bg-white/60 font-medium {% endif %}">
+                        {% if active_page == 'health' %}
+                        <span class="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-emerald-700"></span>
+                        {% endif %}
+                        <svg class="w-4 h-4 {% if active_page == 'health' %}text-emerald-700{% endif %}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                        </svg>
+                        <span>System Health</span>
+                    </a>
+
                     <a href="{{ url_for('index') }}"
                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-500 hover:text-slate-900 hover:bg-white/60 font-medium transition">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -179,6 +192,19 @@
                 </div>
 
                 <div class="flex items-center gap-3">
+                    <a href="{{ url_for('admin_health') }}"
+                       class="relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition
+                       {% if active_page == 'health' %} bg-white text-slate-900 font-semibold shadow-xs border border-slate-200/70
+                       {% else %} text-slate-500 hover:text-slate-900 hover:bg-white/60 font-medium {% endif %}">
+                        {% if active_page == 'health' %}
+                        <span class="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-emerald-700"></span>
+                        {% endif %}
+                        <svg class="w-4 h-4 {% if active_page == 'health' %}text-emerald-700{% endif %}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                        </svg>
+                        <span>System Health</span>
+                    </a>
+
                     <a href="{{ url_for('index') }}" title="View Public Page"
                        class="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
