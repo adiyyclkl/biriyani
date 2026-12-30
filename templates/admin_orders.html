@@ -321,6 +321,7 @@
                             <th class="px-3 py-2.5 w-24">Payment</th>
                             <th class="px-3 py-2.5 w-24">Method</th>
                             <th class="px-3 py-2.5">C/O (Opt)</th>
+                            <th class="px-3 py-2.5">C/O Phone (10d)</th>
                             <th class="px-3 py-2.5">Notes</th>
                         </tr>
                     </thead>
@@ -328,7 +329,7 @@
                         {% for _ in range(5) %}
                         <tr>
                             <td class="p-2"><input type="text" name="customer_name[]" placeholder="Name" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
-                            <td class="p-2"><input type="text" name="phone[]" placeholder="98470..." class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="tel" name="phone[]" maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric" placeholder="10-digit phone" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2"><input type="number" name="quantity[]" min="1" value="1" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2"><input type="text" name="place[]" placeholder="Place" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2">
@@ -352,6 +353,7 @@
                                 </select>
                             </td>
                             <td class="p-2"><input type="text" name="care_of[]" placeholder="Care Of" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
+                            <td class="p-2"><input type="tel" name="care_of_phone[]" maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric" placeholder="10-digit C/O phone" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                             <td class="p-2"><input type="text" name="notes[]" placeholder="Optional" class="w-full px-2.5 py-2 rounded-lg border border-slate-200"></td>
                         </tr>
                         {% endfor %}

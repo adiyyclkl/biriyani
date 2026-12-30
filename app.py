@@ -1605,6 +1605,7 @@ def admin_bulk_add_orders():
     p_statuses = request.form.getlist("payment_status[]")
     p_methods = request.form.getlist("payment_method[]")
     care_ofs = request.form.getlist("care_of[]")
+    care_of_phones = request.form.getlist("care_of_phone[]")
     notes_list = request.form.getlist("notes[]")
 
     conn = get_db()
@@ -1615,15 +1616,17 @@ def admin_bulk_add_orders():
     total_packets = 0
     for idx in range(len(names)):
         c_name = (names[idx] or "").strip()
-        c_phone = (phones[idx] if idx < len(phones) else "").strip()
+        c_phone = normalize_phone_10(phones[idx] if idx < len(phones) else "")
         c_place = (places[idx] if idx < len(places) else "").strip()
         c_care_of = (care_ofs[idx] if idx < len(care_ofs) else "").strip()
+        raw_co_phone = (care_of_phones[idx] if idx < len(care_of_phones) else "").strip()
+        c_co_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
         c_notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
         vol_raw = (volunteer_ids[idx] if idx < len(volunteer_ids) else "").strip()
         p_status = p_statuses[idx] if idx < len(p_statuses) else "Pending"
         p_method = p_methods[idx] if idx < len(p_methods) else "Cash"
 
-        if not c_name and not c_phone and not c_place:
+        if not c_name and not (phones[idx] if idx < len(phones) else "").strip() and not c_place:
             continue
 
         try:
@@ -1633,8 +1636,17 @@ def admin_bulk_add_orders():
 
         if not c_name or not c_phone or not c_place or qty <= 0:
             continue
+        if c_care_of and not c_co_phone:
+            continue
+        if raw_co_phone and not c_co_phone:
+            continue
 
         vol_id = None if (not vol_raw or vol_raw == "admin") else vol_raw
+        if vol_id and not c_care_of:
+            coord = conn.execute("SELECT name, phone FROM users WHERE id = ?", (vol_id,)).fetchone()
+            if coord:
+                c_care_of = (coord["name"] or "").strip()
+                c_co_phone = _coordinator_phone_10(coord["phone"] or "")
         if p_status not in ("Paid", "Pending"):
             p_status = "Pending"
         if p_method not in ("Cash", "UPI"):
@@ -1643,10 +1655,10 @@ def admin_bulk_add_orders():
         order_code = generate_unique_order_code(conn)
         conn.execute(
             """
-            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, care_of, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (order_code, volunteer_id, customer_name, phone, quantity, total_amount, place, payment_status, payment_method, care_of, care_of_phone, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (order_code, vol_id, c_name, c_phone, qty, qty * packet_price, c_place, p_status, p_method, c_care_of, c_notes),
+            (order_code, vol_id, c_name, c_phone, qty, qty * packet_price, c_place, p_status, p_method, c_care_of, c_co_phone, c_notes),
         )
         added_count += 1
         total_packets += qty
