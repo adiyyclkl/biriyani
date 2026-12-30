@@ -137,10 +137,16 @@ def _init_postgres():
                     EXISTS (
                         SELECT 1 FROM pg_class
                         WHERE relkind = 'S' AND relname = 'order_code_seq'
-                    ) AS has_seq
+                    ) AS has_seq,
+                    NOT EXISTS (
+                        SELECT 1 FROM orders
+                        WHERE customer_name != UPPER(customer_name)
+                           OR place != UPPER(place)
+                           OR COALESCE(care_of, '') != UPPER(COALESCE(care_of, ''))
+                    ) AS is_uppercased
                 """
             ).fetchone()
-            if ready and ready["has_col"] and ready["has_seq"]:
+            if ready and ready["has_col"] and ready["has_seq"] and ready["is_uppercased"]:
                 conn.close()
                 return
         except Exception:
@@ -264,6 +270,17 @@ def _init_postgres():
     conn.execute("ALTER TABLE settings ADD COLUMN IF NOT EXISTS upi_id TEXT NOT NULL DEFAULT ''")
     conn.execute("ALTER TABLE settings ADD COLUMN IF NOT EXISTS upi_name TEXT NOT NULL DEFAULT 'College Biriyani Challenge'")
     conn.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
+    conn.execute(
+        """
+        UPDATE orders
+        SET customer_name = UPPER(customer_name),
+            place = UPPER(place),
+            care_of = UPPER(COALESCE(care_of, ''))
+        WHERE customer_name != UPPER(customer_name)
+           OR place != UPPER(place)
+           OR COALESCE(care_of, '') != UPPER(COALESCE(care_of, ''))
+        """
+    )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_orders_volunteer_id ON orders(volunteer_id, id DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders(payment_status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_orders_delivery_status ON orders(delivery_status)")
@@ -456,6 +473,17 @@ def _init_sqlite():
     if "care_of_phone" not in ord_cols:
         cur.execute("ALTER TABLE orders ADD COLUMN care_of_phone TEXT")
     cur.execute("UPDATE orders SET order_code = 'BIR-' || (1000 + id) WHERE order_code IS NULL")
+    cur.execute(
+        """
+        UPDATE orders
+        SET customer_name = UPPER(customer_name),
+            place = UPPER(place),
+            care_of = UPPER(COALESCE(care_of, ''))
+        WHERE customer_name != UPPER(customer_name)
+           OR place != UPPER(place)
+           OR COALESCE(care_of, '') != UPPER(COALESCE(care_of, ''))
+        """
+    )
     cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_order_code ON orders(order_code) WHERE order_code IS NOT NULL")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_orders_volunteer_id ON orders(volunteer_id, id DESC)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders(payment_status)")

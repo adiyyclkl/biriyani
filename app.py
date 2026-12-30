@@ -775,12 +775,12 @@ def user_order_success():
 @app.route("/user/orders/add", methods=["POST"])
 @volunteer_required
 def user_add_order():
-    customer_name = (request.form.get("customer_name") or "").strip()
+    customer_name = (request.form.get("customer_name") or "").strip().upper()
     phone = normalize_phone_10(request.form.get("phone") or "")
-    place = (request.form.get("place") or "").strip()
+    place = (request.form.get("place") or "").strip().upper()
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
-    care_of = (request.form.get("care_of") or "").strip()
+    care_of = (request.form.get("care_of") or "").strip().upper()
     raw_co_phone = (request.form.get("care_of_phone") or "").strip()
     care_of_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
     notes = (request.form.get("notes") or "").strip()
@@ -855,12 +855,12 @@ def user_add_order():
 @app.route("/user/orders/<int:order_id>/edit", methods=["POST"])
 @volunteer_required
 def user_edit_order(order_id):
-    customer_name = (request.form.get("customer_name") or "").strip()
+    customer_name = (request.form.get("customer_name") or "").strip().upper()
     phone = normalize_phone_10(request.form.get("phone") or "")
-    place = (request.form.get("place") or "").strip()
+    place = (request.form.get("place") or "").strip().upper()
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
-    care_of = (request.form.get("care_of") or "").strip()
+    care_of = (request.form.get("care_of") or "").strip().upper()
     raw_co_phone = (request.form.get("care_of_phone") or "").strip()
     care_of_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
     notes = (request.form.get("notes") or "").strip()
@@ -974,10 +974,10 @@ def user_bulk_add_orders():
     added_count = 0
     total_packets = 0
     for idx in range(len(names)):
-        c_name = (names[idx] or "").strip()
+        c_name = (names[idx] or "").strip().upper()
         c_phone = normalize_phone_10(phones[idx] if idx < len(phones) else "")
-        c_place = (places[idx] if idx < len(places) else "").strip()
-        c_care_of = (care_ofs[idx] if idx < len(care_ofs) else "").strip()
+        c_place = (places[idx] if idx < len(places) else "").strip().upper()
+        c_care_of = (care_ofs[idx] if idx < len(care_ofs) else "").strip().upper()
         c_co_phone = ""
         if not c_care_of:
             c_care_of = coord_name
@@ -1417,14 +1417,14 @@ def admin_orders():
 @app.route("/admin/orders/add", methods=["POST"])
 @admin_required
 def admin_add_order():
-    customer_name = (request.form.get("customer_name") or "").strip()
+    customer_name = (request.form.get("customer_name") or "").strip().upper()
     phone = normalize_phone_10(request.form.get("phone") or "")
-    place = (request.form.get("place") or "").strip()
+    place = (request.form.get("place") or "").strip().upper()
     volunteer_id = request.form.get("volunteer_id") or None
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
     delivery_status = request.form.get("delivery_status", "Pending")
-    care_of = (request.form.get("care_of") or "").strip()
+    care_of = (request.form.get("care_of") or "").strip().upper()
     raw_co_phone = (request.form.get("care_of_phone") or "").strip()
     care_of_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
     notes = (request.form.get("notes") or "").strip()
@@ -1487,14 +1487,14 @@ def admin_add_order():
 @app.route("/admin/orders/<int:order_id>/edit", methods=["POST"])
 @admin_required
 def admin_edit_order(order_id):
-    customer_name = (request.form.get("customer_name") or "").strip()
+    customer_name = (request.form.get("customer_name") or "").strip().upper()
     phone = normalize_phone_10(request.form.get("phone") or "")
-    place = (request.form.get("place") or "").strip()
+    place = (request.form.get("place") or "").strip().upper()
     volunteer_id = request.form.get("volunteer_id") or None
     payment_status = request.form.get("payment_status", "Pending")
     payment_method = request.form.get("payment_method", "Cash")
     delivery_status = request.form.get("delivery_status", "Pending")
-    care_of = (request.form.get("care_of") or "").strip()
+    care_of = (request.form.get("care_of") or "").strip().upper()
     raw_co_phone = (request.form.get("care_of_phone") or "").strip()
     care_of_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
     notes = (request.form.get("notes") or "").strip()
@@ -1603,10 +1603,10 @@ def admin_bulk_add_orders():
     added_count = 0
     total_packets = 0
     for idx in range(len(names)):
-        c_name = (names[idx] or "").strip()
+        c_name = (names[idx] or "").strip().upper()
         c_phone = normalize_phone_10(phones[idx] if idx < len(phones) else "")
-        c_place = (places[idx] if idx < len(places) else "").strip()
-        c_care_of = (care_ofs[idx] if idx < len(care_ofs) else "").strip()
+        c_place = (places[idx] if idx < len(places) else "").strip().upper()
+        c_care_of = (care_ofs[idx] if idx < len(care_ofs) else "").strip().upper()
         raw_co_phone = (care_of_phones[idx] if idx < len(care_of_phones) else "").strip()
         c_co_phone = normalize_phone_10(raw_co_phone) if raw_co_phone else ""
         c_notes = (notes_list[idx] if idx < len(notes_list) else "").strip()
@@ -3311,10 +3311,10 @@ def receive_whatsapp_order():
         return jsonify({"error": "Unauthorized"}), 401
 
     data = request.get_json(silent=True) or {}
-    customer_name = str(data.get("name") or "").strip()
+    customer_name = str(data.get("name") or "").strip().upper()
     whatsapp_no = str(data.get("whatsapp_no") or "").strip()
     phone = str(data.get("contact") or whatsapp_no).strip()
-    place = str(data.get("address") or "").strip()
+    place = str(data.get("address") or "").strip().upper()
 
     try:
         quantity = int(str(data.get("order_count") or "0").strip())
@@ -3380,9 +3380,9 @@ def api_sync_orders():
             if not isinstance(item, dict):
                 continue
             order_code = str(item.get("order_code") or "").strip().upper()
-            customer_name = str(item.get("customer_name") or "").strip()
+            customer_name = str(item.get("customer_name") or "").strip().upper()
             phone = str(item.get("phone") or "").strip()
-            place = str(item.get("place") or "").strip()
+            place = str(item.get("place") or "").strip().upper()
             try:
                 qty = int(item.get("quantity") or 0)
             except (TypeError, ValueError):
@@ -3401,7 +3401,7 @@ def api_sync_orders():
             p_method = "UPI" if p_method.upper() == "UPI" else "Cash"
             d_status = str(item.get("delivery_status") or "Pending").strip().title()
             d_status = d_status if d_status in ("Delivered", "Pending") else "Pending"
-            care_of = str(item.get("care_of") or "").strip()
+            care_of = str(item.get("care_of") or "").strip().upper()
             care_of_phone = str(item.get("care_of_phone") or "").strip()
             notes = str(item.get("notes") or "").strip()
 
