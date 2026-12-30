@@ -590,7 +590,7 @@
         let digits = String(phone || '').replace(/\D/g, '');
         if (digits.length === 10) digits = '91' + digits;
         else if (digits.length === 11 && digits.startsWith('0')) digits = '91' + digits.slice(1);
-        const displayNo = '# ' + String(orderCode || '').replace(/^BIR-/, '');
+        const displayNo = String(orderCode || '').trim();
         const trackUrl = window.location.origin + '/track?code=' + encodeURIComponent(orderCode);
         const formattedAmt = parseFloat(totalAmount).toLocaleString('en-IN');
         const cleanName = String(customerName || '').trim();
