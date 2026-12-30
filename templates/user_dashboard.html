@@ -631,22 +631,10 @@
         openModal('waSendModal');
     }
 
-    async function shareWhatsAppWithImage() {
-        try {
-            const resp = await fetch('{{ url_for("static", filename="images/order_confirmed_banner.jpg") }}');
-            const blob = await resp.blob();
-            const file = new File([blob], 'malhar_order_confirmed.jpg', { type: 'image/jpeg' });
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({
-                    files: [file],
-                    text: currentWaMessage,
-                });
-                closeModal('waSendModal');
-                return;
-            }
-        } catch (e) {}
-        window.open(document.getElementById('waModalSendBtn').href, '_blank', 'noopener');
+    function shareWhatsAppWithImage() {
+        const waHref = document.getElementById('waModalSendBtn').href;
         closeModal('waSendModal');
+        window.location.href = waHref;
     }
 
     async function copyImageAndOpenWhatsApp() {
