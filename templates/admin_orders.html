@@ -320,8 +320,8 @@
                             <th class="px-3 py-2.5 w-32">Order Coordinator</th>
                             <th class="px-3 py-2.5 w-24">Payment</th>
                             <th class="px-3 py-2.5 w-24">Method</th>
-                            <th class="px-3 py-2.5">C/O (Opt)</th>
-                            <th class="px-3 py-2.5">C/O Phone (10d)</th>
+                            <th class="px-3 py-2.5">C/O *</th>
+                            <th class="px-3 py-2.5">C/O Phone (10d) *</th>
                             <th class="px-3 py-2.5">Notes</th>
                         </tr>
                     </thead>
@@ -438,14 +438,13 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="aa_co_lbl">C/O (Care Of) — Optional</label>
-                    <input type="text" name="care_of" id="aa_care_of" placeholder="Referred by / Care Of name"
-                        oninput="toggleCareOfPhoneReq('aa_care_of', 'aa_care_of_phone', 'aa_co_phone_lbl')"
+                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="aa_co_lbl">C/O (Care Of) *</label>
+                    <input type="text" name="care_of" id="aa_care_of" required placeholder="Care Of name"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="aa_co_phone_lbl">C/O Phone (10 digits)</label>
-                    <input type="tel" name="care_of_phone" id="aa_care_of_phone" maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="aa_co_phone_lbl">C/O Phone (10 digits) *</label>
+                    <input type="tel" name="care_of_phone" id="aa_care_of_phone" required maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
                         placeholder="10-digit C/O phone"
                         oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
@@ -527,14 +526,13 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="ea_co_lbl">C/O (Care Of) — Optional</label>
-                    <input type="text" name="care_of" id="ea_care_of" placeholder="Referred by / Care Of name"
-                        oninput="toggleCareOfPhoneReq('ea_care_of', 'ea_care_of_phone', 'ea_co_phone_lbl')"
+                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="ea_co_lbl">C/O (Care Of) *</label>
+                    <input type="text" name="care_of" id="ea_care_of" required placeholder="Care Of name"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="ea_co_phone_lbl">C/O Phone (10 digits)</label>
-                    <input type="tel" name="care_of_phone" id="ea_care_of_phone" maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                    <label class="block text-xs font-semibold text-slate-600 mb-1" id="ea_co_phone_lbl">C/O Phone (10 digits) *</label>
+                    <input type="tel" name="care_of_phone" id="ea_care_of_phone" required maxlength="10" minlength="10" pattern="[0-9]{10}" inputmode="numeric"
                         placeholder="10-digit C/O phone"
                         oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
