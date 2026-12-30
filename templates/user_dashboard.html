@@ -593,10 +593,14 @@
         const displayNo = '# ' + String(orderCode || '').replace(/^BIR-/, '');
         const trackUrl = window.location.origin + '/track?code=' + encodeURIComponent(orderCode);
         const formattedAmt = parseFloat(totalAmount).toLocaleString('en-IN');
-        const displayCustomer = careOf ? `${customerName} C/O ${careOf}` : customerName;
+        const cleanName = String(customerName || '').trim();
+        const cleanCo = String(careOf || '').trim();
+        const displayCustomer = (cleanCo && cleanCo.toUpperCase() !== cleanName.toUpperCase() && !cleanName.toUpperCase().includes('C/O'))
+            ? `${cleanName} C/O ${cleanCo}`
+            : cleanName;
         const msg =
             `അസ്സലാമു അലൈക്കും🤝\n\n` +
-            `പ്രിയപ്പെട്ട ${displayCustomer},\n\n` +
+            `പ്രിയപ്പെട്ട ${cleanName},\n\n` +
             `മള്ഹർ ബിരിയാണി ചലഞ്ചിന്റെ ഭാഗമായതിന് ഹൃദയം നിറഞ്ഞ നന്ദി. നിങ്ങളുടെ ധർമ്മങ്ങൾ അല്ലാഹു സ്വീകരിക്കുകയും അർഹമായ പ്രതിഫലം നൽകി അനുഗ്രഹിക്കുകയും ചെയ്യട്ടെ. ആമീൻ.\n\n` +
             `ബിരിയാണി ഓർഡറുമായി ബന്ധപ്പെട്ട കൂടുതൽ വിവരങ്ങൾ:\n\n` +
             `Order Name : ${displayCustomer}\n` +
